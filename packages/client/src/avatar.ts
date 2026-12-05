@@ -490,7 +490,7 @@ export const FRAME_COLORS: Record<string, string[]> = {
   frame_fire: ['#ff3d00', '#ffd23a'],
   frame_diamond: ['#39c6ff', '#e8fbff'],
 };
-function drawName(c: HTMLCanvasElement, name: string, look?: { level?: number; title?: string | null; frame?: string | null; titleText?: string } | null) {
+export function drawName(c: HTMLCanvasElement, name: string, look?: { level?: number; title?: string | null; frame?: string | null; titleText?: string } | null) {
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, c.width, c.height);
   g.font = 'bold 56px Inter, sans-serif';

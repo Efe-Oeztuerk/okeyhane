@@ -786,3 +786,17 @@ button.poor { opacity: .5; }
 body.phone .tut-card { padding: 10px 12px; }
 body.phone .tut-card h3 { font-size: 15px; }
 body.phone .tut-card p { font-size: 12.5px; margin-bottom: 8px; }
+/* Shop-Vorschau */
+.shop-modal .panel { width: min(860px, 96vw); max-width: none; }
+.shop-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; align-items: start; }
+.shop-pvwrap { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
+.pv-label { font-weight: 700; color: var(--gold); font-size: 13px; }
+.shop-pv { width: 100%; height: 170px; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at center, #3d2817, #1a100a); display: grid; place-items: center; }
+.shop-pv canvas { display: block; max-width: 100%; }
+.shop-pv canvas.pv-name { width: 92%; height: auto; }
+.shop-item { cursor: pointer; }
+.shop-item.pv { outline: 2px dashed rgba(242,193,78,.8); outline-offset: -2px; }
+.shop-body .shop-list { max-height: 46vh; }
+@media (max-width: 620px) { .shop-body { grid-template-columns: 1fr; } .shop-pv { height: 140px; } }
+body.phone .shop-pv { height: 150px; }
+body.phone .shop-body .shop-list { max-height: 50vh; }

@@ -6,6 +6,8 @@ import { getLang } from './i18n.ts';
 import { sfx } from './sound.ts';
 import { SHOP_KINDS, SHOP_META, itemName, itemDesc, titleText, coins, type ShopKind } from './shopData.ts';
 import { FRAME_COLORS } from './avatar.ts';
+import { showPreview, stopPreview } from './preview.ts';
+import { account } from './social.ts';
 
 export interface Wallet {
   coins: number;
@@ -128,7 +130,11 @@ export function openShop(startKind: ShopKind = 'tiles') {
   if (!wallet) return toast(L('Der Shop braucht einen Account', 'Mağaza için hesap gerekli'));
   send({ type: 'shop' });
   let kind = startKind;
+  let sel: string | null | undefined; // undefined = noch nichts gewählt (dann das angelegte)
+  let shown = '';
   const head = h('div', { class: 'shop-head' });
+  const pvBox = h('div', { class: 'shop-pv' });
+  const pvLabel = h('div', { class: 'pv-label' });
   const tabs = h('div', { class: 'set-tabs' });
   const list = h('div', { class: 'shop-list' });
   const paint = () => {
@@ -140,16 +146,28 @@ export function openShop(startKind: ShopKind = 'tiles') {
     );
     tabs.innerHTML = '';
     for (const k of SHOP_KINDS)
-      tabs.append(h('button', { class: 'set-tab' + (k.kind === kind ? ' on' : ''), onclick: () => ((kind = k.kind), paint()) }, k.icon + ' ' + (getLang() === 'de' ? k.de : k.tr)));
+      tabs.append(h('button', { class: 'set-tab' + (k.kind === kind ? ' on' : ''), onclick: () => ((kind = k.kind), (sel = undefined), paint()) }, k.icon + ' ' + (getLang() === 'de' ? k.de : k.tr)));
     list.innerHTML = '';
     const items = shopItems.filter((i) => i.kind === kind);
     if (!items.length) list.append(h('div', { class: 'muted' }, L('Lädt …', 'Yükleniyor …')));
     const eq = wallet.equipped[kind];
+    // Vorschau: angetippter Artikel (sonst der angelegte)
+    const pv = sel === undefined ? (eq ?? null) : sel;
+    const key = kind + ':' + pv;
+    if (key !== shown) {
+      shown = key;
+      pvLabel.textContent = '👁 ' + L('Vorschau: ', 'Önizleme: ') + (pv ? itemName(pv) : L('Standard', 'Standart'));
+      requestAnimationFrame(() => showPreview(pvBox, kind, pv, account?.username ?? 'Oyuncu', wallet?.level ?? 1));
+    }
+    const pick = (id: string | null) => () => {
+      sel = id;
+      paint();
+    };
     // „Standard“ (nichts angelegt)
     list.append(
       h(
         'div',
-        { class: 'shop-item' + (!eq ? ' on' : '') },
+        { class: 'shop-item' + (!eq ? ' on' : '') + (pv === null ? ' pv' : ''), onclick: pick(null) },
         h('div', { class: 'sw', style: { background: kind === 'felt' ? '#1f5a3a' : kind === 'tiles' ? '#efe3c8' : 'transparent' } }, kind === 'title' || kind === 'frame' || kind === 'fx' ? '—' : ''),
         h('div', { class: 'si-text' }, h('b', {}, L('Standard', 'Standart')), h('span', { class: 'muted' }, L('Ohne Extra', 'Ekstra yok'))),
         eq ? h('button', { class: 'small ghost', onclick: () => send({ type: 'equip', kind, item: null }) }, L('Benutzen', 'Kullan')) : h('span', { class: 'si-on' }, '✓'),
@@ -182,13 +200,23 @@ export function openShop(startKind: ShopKind = 'tiles') {
           },
           '🪙 ' + coins(it.price),
         );
-      list.append(h('div', { class: 'shop-item' + (on ? ' on' : '') }, sw, h('div', { class: 'si-text' }, h('b', {}, itemName(it.item)), h('span', { class: 'muted' }, itemDesc(it.item))), btn));
+      list.append(h('div', { class: 'shop-item' + (on ? ' on' : '') + (pv === it.item ? ' pv' : ''), onclick: pick(it.item) }, sw, h('div', { class: 'si-text' }, h('b', {}, itemName(it.item)), h('span', { class: 'muted' }, itemDesc(it.item))), btn));
     }
   };
-  const box = modalFn(h('h2', {}, '🛒 Shop'), head, tabs, list, h('div', { class: 'muted small', style: { marginTop: '8px' } }, L('Nur Spielgeld – kein echtes Geld. Geld gibt es an Geld-Tischen, beim Level-Aufstieg und als täglichen Bonus.', 'Sadece oyun parası – gerçek para değil. Para; paralı masalarda, seviye atlayınca ve günlük bonusla kazanılır.')));
+  const box = modalFn(
+    h('h2', {}, '🛒 Shop'),
+    head,
+    tabs,
+    h('div', { class: 'shop-body' }, h('div', { class: 'shop-pvwrap' }, pvLabel, pvBox, h('div', { class: 'muted small' }, L('Tippe einen Artikel an, um ihn hier zu sehen.', 'Görmek için bir ürüne dokun.'))), list), h('div', { class: 'muted small', style: { marginTop: '8px' } }, L('Nur Spielgeld – kein echtes Geld. Geld gibt es an Geld-Tischen, beim Level-Aufstieg und als täglichen Bonus.', 'Sadece oyun parası – gerçek para değil. Para; paralı masalarda, seviye atlayınca ve günlük bonusla kazanılır.')));
   box.classList.add('shop-modal');
   paint();
   const off = onWallet(() => (box.isConnected ? paint() : off()));
+  const watch = setInterval(() => {
+    if (!box.isConnected) {
+      clearInterval(watch);
+      stopPreview();
+    }
+  }, 400);
 }
 
 /** Einsatz auswählen und Geld-Tisch öffnen */
