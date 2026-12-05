@@ -13,6 +13,7 @@ export interface Settings {
   volChar: number;
   /** Bots sprechen (Rufe, „Pişti!“) – Ahmet bleibt immer hörbar */
   botVoices: boolean;
+  mixAudio: boolean;
   /** Abstand der Bedienelemente zum Bildschirmrand in px (Handy: alles rückt nach innen) */
   uiInset: number;
   smoke: boolean;
@@ -164,6 +165,8 @@ const defaults: Settings = {
   volNpc: 30,
   volChar: 60,
   botVoices: true,
+  /** iPhone: Musik anderer Apps (Spotify usw.) läuft weiter */
+  mixAudio: true,
   uiInset: 0,
   smoke: true,
   quality: 'high',

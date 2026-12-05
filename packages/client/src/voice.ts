@@ -1,3 +1,4 @@
+import { applyAudioSession } from './sound.ts';
 // Voice-Chat am Tisch: WebRTC zwischen allen Leuten am Tisch (Signale über den Server).
 // „Perfect Negotiation“: keine Kollisionen, wenn beide gleichzeitig verhandeln;
 // ICE-Kandidaten werden gepuffert; das Mikro wird per replaceTrack ein-/ausgeschaltet
@@ -68,10 +69,7 @@ export class Voice {
 
   async enableMic(on: boolean) {
     // iPhone: mit Audio-Session „playback“ verweigert Safari das Mikrofon → beim Sprechen „play-and-record“
-    try {
-      const as = (navigator as any).audioSession;
-      if (as) as.type = on ? 'play-and-record' : 'playback';
-    } catch {}
+    applyAudioSession(on);
     if (on && !this.stream) {
       try {
         // direkt im Tipp aufrufen → der Browser zeigt seine Erlaubnis-Abfrage
@@ -79,10 +77,7 @@ export class Voice {
         this.meter(this.stream);
       } catch (e: any) {
         this.micOn = false;
-        try {
-          const as = (navigator as any).audioSession;
-          if (as) as.type = 'playback';
-        } catch {}
+        applyAudioSession(false);
         const de = (localStorage.getItem('lang') ?? 'tr') === 'de';
         const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
         if (e?.name === 'NotAllowedError')

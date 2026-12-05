@@ -1,13 +1,21 @@
 // Dezente Geräusche, erzeugt mit WebAudio (keine Audiodateien nötig).
 
-import { vol } from './settings.ts';
+import { vol, settings } from './settings.ts';
 
 let ctx: AudioContext | null = null;
-// iPhone: Töne auch bei Lautlos-Schalter abspielen (Safari 17+), sonst bleibt WebAudio stumm
-try {
-  const s = (navigator as any).audioSession;
-  if (s) s.type = 'playback';
-} catch {}
+/**
+ * iPhone (Safari 17+): Art der Audio-Sitzung.
+ * - 'ambient': mischt sich mit Musik anderer Apps (Spotify läuft weiter), folgt aber dem Lautlos-Schalter
+ * - 'playback': spielt auch bei Lautlos, stoppt aber Musik anderer Apps
+ * - 'play-and-record': nur solange das Mikro an ist (Sprachchat)
+ */
+export function applyAudioSession(mic = false) {
+  try {
+    const s = (navigator as any).audioSession;
+    if (s) s.type = mic ? 'play-and-record' : settings.mixAudio ? 'ambient' : 'playback';
+  } catch {}
+}
+applyAudioSession();
 function ac() {
   if (!ctx) ctx = new AudioContext();
   if (ctx.state !== 'running') void ctx.resume().catch(() => {});

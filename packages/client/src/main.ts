@@ -14,7 +14,7 @@ import { Istaka } from './istaka.ts';
 import { openEditor } from './editor.ts';
 import { MediaPlayer, parseTwitch, parseYouTube } from './media.ts';
 import { Voice } from './voice.ts';
-import { sfx, unlockAudio, playFile, preloadFile } from './sound.ts';
+import { sfx, unlockAudio, playFile, preloadFile, applyAudioSession } from './sound.ts';
 import { settings, saveSettings, vol, TOUCH_BTNS, defaultAvatar, loadProfile, saveProfile, keyLabel, defaultKeys, type Profile, type KeyBinds } from './settings.ts';
 import { tileElement } from './tileArt.ts';
 import { isCompleteMelds, isCompletePairs, looseSum, rackIsFinished } from '@okeyhane/engine';
@@ -1084,6 +1084,22 @@ function openSettings() {
       ], () => applyMedia()),
       h('div', { class: 'set-sec' }, de ? '🎙️ Sprachchat' : '🎙️ Sesli sohbet'),
       check('pushToTalk', t('pushToTalk')),
+      h('div', { class: 'set-sec' }, de ? '📱 Handy' : '📱 Telefon'),
+      h(
+        'label',
+        {},
+        de ? '🎧 Musik anderer Apps weiterlaufen lassen (Spotify usw.)' : '🎧 Diğer uygulamaların müziği devam etsin (Spotify vb.)',
+        h('input', {
+          type: 'checkbox',
+          checked: settings.mixAudio,
+          onchange: (e: Event) => {
+            settings.mixAudio = (e.target as HTMLInputElement).checked;
+            saveSettings();
+            applyAudioSession(voice.micOn);
+          },
+        }),
+      ),
+      h('div', { class: 'muted small' }, de ? 'An: Spielgeräusche folgen dem Lautlos-Schalter. Beim Sprechen ins Mikro pausiert iPhone andere Musik immer.' : 'Açık: oyun sesleri sessiz düğmesine uyar. Mikrofon açıkken iPhone diğer müziği her zaman durdurur.'),
       TAB('sound', de ? '🔊 Ton' : '🔊 Ses'),
       select('quality', t('quality'), [
         ['high', 'High'],
