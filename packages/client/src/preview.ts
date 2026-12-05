@@ -5,6 +5,8 @@ import { tileMesh } from './tileArt.ts';
 import { feltTexture } from './decor.ts';
 import { drawName } from './avatar.ts';
 import { titleText } from './shopData.ts';
+import { buildDeluxe } from './deluxe.ts';
+import { woodFloor } from './decor.ts';
 
 const FELT: Record<string, string> = { felt_blue: '#1d3f6e', felt_red: '#6b1a24', felt_purple: '#46205e', felt_black: '#141414' };
 const TAVLA: Record<string, string> = { tavla_walnut: '#5b3a22', tavla_marble: '#e9e6df' };
@@ -54,8 +56,57 @@ export function showPreview(box: HTMLElement, kind: string, item: string | null,
   ] as any[];
   const parts: { s: THREE.Sprite; v: THREE.Vector3; life: number; p0: THREE.Vector3 }[] = [];
   let spin = true;
+  let roomUpd: ((dt: number, t: number) => void) | null = null;
 
-  if (kind === 'tiles') {
+  if (kind === 'room') {
+    // Blick in den Raum: Boden, drei Wände, Decke + Ausstattung
+    spin = false;
+    const R = { w: 13, d: 10, h: 3.4 };
+    const lamps: [number, number][] = [
+      [0, 0],
+      [-3, 2],
+      [3, 2.6],
+      [-3, -2],
+    ];
+    let floorM: THREE.Material, wallM: THREE.Material, ceilM: THREE.Material;
+    if (item === 'room_deluxe') {
+      const dl = buildDeluxe(R, lamps, true);
+      root.add(dl.group);
+      floorM = dl.floorMat;
+      wallM = dl.wallMat;
+      ceilM = dl.ceilMat;
+      roomUpd = dl.update;
+    } else {
+      floorM = new THREE.MeshStandardMaterial({ map: woodFloor(), roughness: 0.85 });
+      wallM = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
+      ceilM = new THREE.MeshStandardMaterial({ color: '#d8c9a8' });
+    }
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(R.w, R.d), floorM);
+    fl.rotation.x = -Math.PI / 2;
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(R.w, R.d), ceilM);
+    ce.rotation.x = Math.PI / 2;
+    ce.position.y = R.h;
+    root.add(fl, ce);
+    for (const [x, z, ry, len] of [
+      [0, -R.d / 2, 0, R.w],
+      [-R.w / 2, 0, Math.PI / 2, R.d],
+      [R.w / 2, 0, -Math.PI / 2, R.d],
+    ] as [number, number, number, number][]) {
+      const wl = new THREE.Mesh(new THREE.PlaneGeometry(len, R.h), wallM);
+      wl.position.set(x, R.h / 2, z);
+      wl.rotation.y = ry;
+      root.add(wl);
+    }
+    for (const [x, z] of lamps) {
+      const l = new THREE.PointLight('#ffc988', 2.4, 8, 1.6);
+      l.position.set(x + 0.6, R.h - 1.3, z);
+      root.add(l);
+    }
+    cam.fov = 60;
+    cam.updateProjectionMatrix();
+    cam.position.set(2.5, 1.7, 4.2);
+    cam.lookAt(-1.5, 1.3, -3);
+  } else if (kind === 'tiles') {
     tiles.forEach((t, i) => {
       const m = tileMesh(t, true, item);
       m.scale.setScalar(2.4);
@@ -152,6 +203,12 @@ export function showPreview(box: HTMLElement, kind: string, item: string | null,
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (spin) root.rotation.y = Math.sin((now - t0) / 1400) * 0.5;
+    roomUpd?.(dt, (now - t0) / 1000);
+    if (kind === 'room') {
+      // langsamer Schwenk durch den Raum
+      const a = Math.sin((now - t0) / 4000) * 0.6;
+      cam.lookAt(-1.5 + a * 4, 1.3, -3);
+    }
     if (now > nextBurst) {
       burst();
       nextBurst = now + 2600;

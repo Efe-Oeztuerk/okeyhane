@@ -126,7 +126,7 @@ export function walletBar(): HTMLElement {
 }
 
 /** Shop: kaufen, anlegen, ablegen */
-export function openShop(startKind: ShopKind = 'tiles') {
+export function openShop(startKind: ShopKind = 'room') {
   if (!wallet) return toast(L('Der Shop braucht einen Account', 'Mağaza için hesap gerekli'));
   send({ type: 'shop' });
   let kind = startKind;
@@ -168,8 +168,8 @@ export function openShop(startKind: ShopKind = 'tiles') {
       h(
         'div',
         { class: 'shop-item' + (!eq ? ' on' : '') + (pv === null ? ' pv' : ''), onclick: pick(null) },
-        h('div', { class: 'sw', style: { background: kind === 'felt' ? '#1f5a3a' : kind === 'tiles' ? '#efe3c8' : 'transparent' } }, kind === 'title' || kind === 'frame' || kind === 'fx' ? '—' : ''),
-        h('div', { class: 'si-text' }, h('b', {}, L('Standard', 'Standart')), h('span', { class: 'muted' }, L('Ohne Extra', 'Ekstra yok'))),
+        h('div', { class: 'sw', style: { background: kind === 'felt' ? '#1f5a3a' : kind === 'tiles' ? '#efe3c8' : kind === 'room' ? '#e6d6b4' : 'transparent' } }, kind === 'title' || kind === 'frame' || kind === 'fx' ? '—' : ''),
+        h('div', { class: 'si-text' }, h('b', {}, kind === 'room' ? L('Klassisches Kahvehane', 'Klasik kahvehane') : L('Standard', 'Standart')), h('span', { class: 'muted' }, L('Ohne Extra', 'Ekstra yok'))),
         eq ? h('button', { class: 'small ghost', onclick: () => send({ type: 'equip', kind, item: null }) }, L('Benutzen', 'Kullan')) : h('span', { class: 'si-on' }, '✓'),
       ),
     );

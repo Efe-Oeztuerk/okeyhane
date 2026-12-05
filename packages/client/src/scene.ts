@@ -10,6 +10,7 @@ import { tileMesh } from './tileArt.ts';
 import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
 import { nameLook } from './shopData.ts';
+import { buildDeluxe, type DeluxeRoom } from './deluxe.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
 import { makeShisha, animateShisha, type ShishaStyle } from './props.ts';
@@ -218,9 +219,20 @@ export class World {
 
   // ------------------------------------------------------------ Raum
 
+  /** Teile des klassischen Raums, die das Deluxe-Kahvehane ersetzt */
+  private classic = {
+    floor: null as THREE.Mesh | null,
+    ceil: null as THREE.Mesh | null,
+    walls: [] as THREE.Mesh[],
+    hide: [] as THREE.Object3D[],
+    flag: null as THREE.Object3D | null,
+    clock: null as THREE.Object3D | null,
+    lampLights: [] as THREE.PointLight[],
+  };
   private buildRoom() {
     const { w, d, h } = ROOM;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: D.woodFloor(), roughness: 0.85 }));
+    this.classic.floor = floor;
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
@@ -228,11 +240,13 @@ export class World {
     ceil.rotation.x = Math.PI / 2;
     ceil.position.y = h;
     this.scene.add(ceil);
+    this.classic.ceil = ceil;
     // Holzbalken
     for (let i = -2; i <= 2; i++) {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
       beam.position.set(0, h - 0.07, i * 1.8);
       this.scene.add(beam);
+      this.classic.hide.push(beam);
     }
     const wallMat = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
     const tileMat = new THREE.MeshStandardMaterial({ map: D.wallTiles(), roughness: 0.6 });
@@ -247,14 +261,17 @@ export class World {
       wall.rotation.y = ry;
       wall.receiveShadow = true;
       this.scene.add(wall);
+      this.classic.walls.push(wall);
       const band = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.1), tileMat);
       band.position.set(x * 0.999, 0.55, z * 0.999);
       band.rotation.y = ry;
       this.scene.add(band);
+      this.classic.hide.push(band);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.04), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
       rail.position.set(x * 0.995, 1.12, z * 0.995);
       rail.rotation.y = ry;
       this.scene.add(rail);
+      this.classic.hide.push(rail);
     }
     // Fenster (Ostwand) – zwei große Fenster mit Blick auf die Gasse
     const winMat = new THREE.MeshBasicMaterial({ map: D.cityWindow('day') });
@@ -283,6 +300,7 @@ export class World {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: D.signText('OKEYHANE'), emissive: '#3a1008', emissiveIntensity: 0.4 }));
     sign.position.set(2.8, 2.7, -d / 2 + 0.02);
     this.scene.add(sign);
+    this.classic.hide.push(sign);
 
     // Theke mit Semaver
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3, 1.05, 0.7), new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.6 }));
@@ -305,7 +323,7 @@ export class World {
     }
 
     // Bilder an der Nordwand
-    const picFrame = (tex: THREE.Texture, x: number, y: number, z: number, ry: number, pw: number, ph: number) => {
+    const picFrame = (tex: THREE.Texture, x: number, y: number, z: number, ry: number, pw: number, ph: number): THREE.Group => {
       const g = new THREE.Group();
       const fr = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.08, ph + 0.08, 0.03), new THREE.MeshStandardMaterial({ color: '#3b2414' }));
       const pic = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
@@ -314,9 +332,10 @@ export class World {
       g.position.set(x, y, z);
       g.rotation.y = ry;
       this.scene.add(g);
+      return g;
     };
-    picFrame(D.flag(), -3.4, 2.3, -d / 2 + 0.03, 0, 1.2, 0.8);
-    for (let i = 0; i < 3; i++) picFrame(D.portrait(i + 1), -w / 2 + 0.03, 2.1, -2.4 + i * 1.1, Math.PI / 2, 0.55, 0.72);
+    this.classic.flag = picFrame(D.flag(), -3.4, 2.3, -d / 2 + 0.03, 0, 1.2, 0.8);
+    for (let i = 0; i < 3; i++) this.classic.hide.push(picFrame(D.portrait(i + 1), -w / 2 + 0.03, 2.1, -2.4 + i * 1.1, Math.PI / 2, 0.55, 0.72));
     for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 7), w / 2 - 0.03, 2.1, -4.1 + i * 0.8, -Math.PI / 2, 0.5, 0.66);
     for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 4), -w / 2 + 0.03, 2.1, 3.6 + i * 0.75, Math.PI / 2, 0.5, 0.66);
     // Kilims
@@ -347,6 +366,7 @@ export class World {
     this.clockHands = { h: hand(0.15, 0.025), m: hand(0.22, 0.015) };
     clk.position.set(0.2, 2.6, -d / 2 + 0.02);
     this.scene.add(clk);
+    this.classic.clock = clk;
 
     // Fernseher: Nordwand (Haupt-TV), Westwand, außen an der Fassade für den Garten (links + rechts)
     this.addTv(new THREE.Vector3(-1.2, 2.25, -d / 2 + 0.12), 0, 2.0);
@@ -371,6 +391,7 @@ export class World {
     this.fan.add(rod);
     this.fan.position.set(0, ROOM.h - 0.55, 0);
     this.scene.add(this.fan);
+    this.classic.hide.push(this.fan);
 
     // Licht
     this.ambient = new THREE.HemisphereLight('#fff1d6', '#3a2a1a', 0.7);
@@ -383,16 +404,20 @@ export class World {
       [SPOTS[1].x - 0.6, SPOTS[1].z],
       [SPOTS[4].x - 0.6, SPOTS[4].z],
     ];
+    this.lampPos = lampPositions as [number, number][];
     for (const [x, z] of lampPositions) {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.1), new THREE.MeshStandardMaterial({ color: '#222' }));
       cord.position.set(x + 0.6, ROOM.h - 0.55, z);
       this.scene.add(cord);
+      this.classic.hide.push(cord);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#2f5e46', side: THREE.DoubleSide, roughness: 0.5 }));
       shade.position.set(x + 0.6, ROOM.h - 1.15, z);
       this.scene.add(shade);
+      this.classic.hide.push(shade);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: '#ffe0a0' }));
       bulb.position.set(x + 0.6, ROOM.h - 1.22, z);
       this.scene.add(bulb);
+      this.classic.hide.push(bulb);
       // Grafik „niedrig“: nur das Licht über dem Haupttisch ist echt (Rest = Grundhelligkeit)
       if (LOW && !(x === 0 && z === 0)) continue;
       const l = new THREE.PointLight('#ffcf8a', 2.2, LOW ? 9 : 7, 1.6);
@@ -401,6 +426,7 @@ export class World {
       if (l.castShadow) l.shadow.mapSize.set(1024, 1024);
       this.scene.add(l);
       this.lamps.push(l);
+      this.classic.lampLights.push(l);
     }
     this.buildFacade();
     // Lokum-Teller auf der Theke (Sketchfab: nur_ay)
@@ -1184,6 +1210,57 @@ export class World {
     }
   }
 
+  debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
+  private lampPos: [number, number][] = [];
+  private deluxe: DeluxeRoom | null = null;
+  private roomNow = 'classic';
+  private classicMats: { floor: THREE.Material; wall: THREE.Material; ceil: THREE.Material } | null = null;
+  private tvBase: { pos: THREE.Vector3; w: number } | null = null;
+  /** Kahvehane-Ausstattung des Tischbesitzers ('room_deluxe' oder klassisch) */
+  setRoom(room: string | null) {
+    const want = room === 'room_deluxe' ? 'deluxe' : 'classic';
+    if (want === this.roomNow) return;
+    this.roomNow = want;
+    const c = this.classic;
+    if (!this.classicMats) this.classicMats = { floor: c.floor!.material as THREE.Material, wall: c.walls[0].material as THREE.Material, ceil: c.ceil!.material as THREE.Material };
+    const on = want === 'deluxe';
+    if (on && !this.deluxe) this.deluxe = buildDeluxe(ROOM, this.lampPos, LOW);
+    if (this.deluxe) {
+      if (on) this.scene.add(this.deluxe.group);
+      else this.scene.remove(this.deluxe.group);
+    }
+    c.floor!.material = on ? this.deluxe!.floorMat : this.classicMats.floor;
+    c.ceil!.material = on ? this.deluxe!.ceilMat : this.classicMats.ceil;
+    for (const wl of c.walls) wl.material = on ? this.deluxe!.wallMat : this.classicMats.wall;
+    for (const o of c.hide) o.visible = !on;
+    // Fahne an die Westwand, Uhr zur Seite – Platz für den Riesenbildschirm
+    if (c.flag) {
+      if (on) {
+        c.flag.position.set(-ROOM.w / 2 + 0.03, 2.3, -3.4);
+        c.flag.rotation.y = Math.PI / 2;
+      } else {
+        c.flag.position.set(-3.4, 2.3, -ROOM.d / 2 + 0.03);
+        c.flag.rotation.y = 0;
+      }
+    }
+    if (c.clock) c.clock.position.x = on ? 0.75 : 0.2;
+    // Haupt-Fernseher wird zum Riesenbildschirm
+    const tv = this.tvs[0];
+    if (tv) {
+      if (!this.tvBase) this.tvBase = { pos: tv.pos.clone(), w: tv.w };
+      const nw = on ? 3.2 : this.tvBase.w;
+      const np = on ? new THREE.Vector3(-1.45, 2.22, this.tvBase.pos.z) : this.tvBase.pos.clone();
+      const f = nw / this.tvBase.w;
+      tv.group.position.copy(np);
+      tv.group.scale.set(f, f, 1);
+      tv.css.position.copy(np);
+      tv.css.scale.setScalar(nw / 960);
+      tv.pos.copy(np);
+      tv.w = nw;
+      tv.h = (nw * 9) / 16;
+    }
+    for (const l of c.lampLights) l.color.set(on ? '#ffc988' : '#ffcf8a');
+  }
   private shakeT = 0;
   private felts: THREE.Mesh[] = [];
   private feltNow = '';
@@ -3184,6 +3261,12 @@ export class World {
     }
     if (Math.random() < dt * 0.02) this.applyTimeOfDay();
 
+    if (this.roomNow === 'deluxe') this.deluxe?.update(dt, t);
+    // Test-Kamera (nur für Screenshots)
+    if (this.debugCam) {
+      this.camera.position.set(...this.debugCam.pos);
+      this.camera.lookAt(...this.debugCam.look);
+    }
     this.renderer.render(this.scene, this.camera);
     // CSS-Ebene (Video im Fernseher) nur rechnen, wenn ein Video läuft
     if (!ECO || this.tvs.some((t) => t.css.visible)) this.css.render(this.scene, this.camera);

@@ -48,6 +48,7 @@ export interface Look {
   fx?: string;
   felt?: string;
   tavla?: string;
+  room?: string;
 }
 export interface PlayerInfo {
   id: string;

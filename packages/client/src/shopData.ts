@@ -2,9 +2,10 @@
 
 import { getLang } from './i18n.ts';
 
-export type ShopKind = 'tiles' | 'felt' | 'tavla' | 'fx' | 'title' | 'frame';
+export type ShopKind = 'room' | 'tiles' | 'felt' | 'tavla' | 'fx' | 'title' | 'frame';
 
 export const SHOP_KINDS: { kind: ShopKind; icon: string; de: string; tr: string }[] = [
+  { kind: 'room', icon: '🏛️', de: 'Kahvehane', tr: 'Kahvehane' },
   { kind: 'tiles', icon: '🀄', de: 'Steine', tr: 'Taşlar' },
   { kind: 'felt', icon: '🟩', de: 'Tisch', tr: 'Masa' },
   { kind: 'tavla', icon: '🎲', de: 'Tavla', tr: 'Tavla' },
@@ -23,6 +24,13 @@ interface Meta {
 }
 
 export const SHOP_META: Record<string, Meta> = {
+  room_deluxe: {
+    tr: 'Deluxe Kahvehane',
+    de: 'Deluxe-Kahvehane',
+    dTr: 'Mermer zemin, avize, akvaryum, dev ekran, ışıklı bar. Masana gelen herkes senin kahvehaneni görür.',
+    dDe: 'Marmorboden, Kronleuchter, Aquarium, Riesenbildschirm, Leuchtbar. Alle an deinem Tisch sehen dein Kahvehane.',
+    swatch: 'linear-gradient(135deg,#173328,#c99a3e 55%,#173328)',
+  },
   tiles_ebony: { tr: 'Abanoz Taşlar', de: 'Ebenholz-Steine', dTr: 'Koyu ahşap kenarlar', dDe: 'Dunkle Holzkanten', swatch: 'linear-gradient(135deg,#3a2416,#1d120a)' },
   tiles_marble: { tr: 'Mermer Taşlar', de: 'Marmor-Steine', dTr: 'Beyaz damarlı mermer', dDe: 'Weißer Marmor mit Adern', swatch: 'linear-gradient(135deg,#f4f2ee,#c9c9cf 45%,#f4f2ee)' },
   tiles_gold: { tr: 'Altın Taşlar', de: 'Gold-Steine', dTr: 'Parlayan altın kenarlar', dDe: 'Glänzende Goldkanten', swatch: 'linear-gradient(135deg,#7a5208,#ffe08a 50%,#a87412)' },

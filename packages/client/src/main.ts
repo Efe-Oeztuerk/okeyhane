@@ -177,6 +177,7 @@ on('table', (m) => {
   }
   world.setFelt(m.table?.felt ?? null, m.table?.spot ?? 0);
   world.setTavlaSkin(m.table?.tavlaSkin ?? null);
+  world.setRoom(m.table?.room ?? null);
   rejoining = false;
   const prevStarted = table?.started;
   // Handy: neuer Tisch → alle Menüs zu (auch „Schick deinen Freunden diesen Code“)
@@ -796,6 +797,8 @@ function installButton() {
 // ------------------------------------------------------------------ Menü
 
 function showMenu() {
+  // im Menü: eigenes Kahvehane im Hintergrund
+  world.setRoom(wallet?.equipped?.room ?? null);
   bgm.set('menu');
   ui.innerHTML = '';
   world.sitAt(null);
@@ -3915,6 +3918,7 @@ function sendEmote(k: string) {
 }
 initEconomy({ modal });
 onWallet(() => {
+  if (!inCafe) world.setRoom(wallet?.equipped?.room ?? null);
   if (!inCafe && document.querySelector('.menu')) {
     const bar = document.querySelector('.menu .walletslot');
     if (bar && !bar.firstChild && wallet) bar.append(walletBar());

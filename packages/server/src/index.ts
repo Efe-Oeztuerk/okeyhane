@@ -147,7 +147,7 @@ const RAKE = 0.05;
 function lookOf(w: Wallet | null): Look | undefined {
   if (!w) return undefined;
   const e = w.equipped ?? {};
-  return { level: w.level, title: e.title, frame: e.frame, tiles: e.tiles, fx: e.fx, felt: e.felt, tavla: e.tavla };
+  return { level: w.level, title: e.title, frame: e.frame, tiles: e.tiles, fx: e.fx, felt: e.felt, tavla: e.tavla, room: e.room };
 }
 /** neuer Kontostand → an den Spieler, Aussehen am Tisch aktualisieren */
 function setWallet(c: Client, w: Wallet | null, extra: Record<string, unknown> = {}) {
@@ -343,6 +343,8 @@ function tableSummary(t: Table) {
     // Aussehen des Tisches: gekaufter Filz / Tavla-Brett des Tischbesitzers
     felt: clients.get(t.ownerId)?.info.look?.felt ?? null,
     tavlaSkin: clients.get(t.ownerId)?.info.look?.tavla ?? null,
+    // Kahvehane-Ausstattung des Tischbesitzers – alle am Tisch sehen seinen Raum
+    room: clients.get(t.ownerId)?.info.look?.room ?? null,
     abi: t.abi ?? null,
     pot: t.pot ? t.pot.stake * t.pot.payers.size : 0,
   };
