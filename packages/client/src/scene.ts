@@ -11,6 +11,7 @@ import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
 import { nameLook } from './shopData.ts';
 import { buildDeluxe, type DeluxeRoom } from './deluxe.ts';
+import { makeDrink } from './drinks.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
 import { makeShisha, animateShisha, type ShishaStyle } from './props.ts';
@@ -97,6 +98,34 @@ export class World {
   private clickables: THREE.Object3D[] = [];
   private smoke: { s: THREE.Sprite; v: THREE.Vector3; life: number; max: number; amount: number }[] = [];
   private smokeTex = D.smokeSprite();
+  /** weicher, fransiger Rauch (mehrere Wölkchen in einer Textur) */
+  private wispTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 30;
+      const x = 64 + Math.cos(a) * r,
+        y = 64 + Math.sin(a) * r;
+      const rad = 14 + Math.random() * 26;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, 'rgba(255,255,255,0.16)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+    }
+    // Rand weich ausblenden
+    const m = g.createRadialGradient(64, 64, 30, 64, 64, 64);
+    m.addColorStop(0, 'rgba(0,0,0,0)');
+    m.addColorStop(1, 'rgba(0,0,0,1)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = m;
+    g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
   private npcs: Avatar3D[] = [];
   private cayci!: Avatar3D;
   private cayciState = { t: 20, phase: 'idle' as 'idle' | 'go' | 'serve' | 'back', pos: new THREE.Vector3(3.6, 0, -3.2), clearSeat: null as number | null, clearCheck: 30 };
@@ -1366,7 +1395,9 @@ export class World {
     if (!settings.smoke) return;
     if (ECO) n = Math.max(1, Math.ceil(n / 3));
     for (let i = 0; i < n; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, opacity: 0.6 * amount }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wispTex, color: '#efeae2', transparent: true, depthWrite: false, opacity: 0, rotation: Math.random() * Math.PI * 2 }));
+      s.userData.spin = (Math.random() - 0.5) * 0.6;
+      s.userData.ph = Math.random() * 10;
       s.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.03, 0, (Math.random() - 0.5) * 0.03));
       s.scale.setScalar(0.06 + 0.06 * amount);
       this.scene.add(s);
@@ -1374,7 +1405,8 @@ export class World {
       const v = dir
         ? dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.08, Math.random() * 0.05, (Math.random() - 0.5) * 0.08))
         : new THREE.Vector3((Math.random() - 0.5) * 0.15, 0.15 + Math.random() * 0.15, (Math.random() - 0.5) * 0.15);
-      this.smoke.push({ s, v, life: 0, max, amount });
+      // nacheinander ausströmen (nicht alles auf einmal)
+      this.smoke.push({ s, v: v.multiplyScalar(1.4), life: -i * (0.5 / n), max, amount });
     }
   }
 
@@ -3245,10 +3277,19 @@ export class World {
     for (let i = this.smoke.length - 1; i >= 0; i--) {
       const p = this.smoke[i];
       p.life += dt;
+      if (p.life < 0) continue;
+      // ausgeatmet schnell, dann bremst der Rauch, steigt langsam und kräuselt sich
+      p.v.multiplyScalar(Math.pow(0.55, dt));
+      p.v.y += dt * 0.05;
+      const ph = p.s.userData.ph ?? 0;
       p.s.position.addScaledVector(p.v, dt);
-      p.v.multiplyScalar(0.995);
-      p.s.scale.setScalar((0.06 + 0.06 * p.amount) + p.life * 0.22 * (0.5 + p.amount * 0.5));
-      (p.s.material as THREE.SpriteMaterial).opacity = 0.55 * p.amount * (1 - p.life / p.max) * Math.min(1, p.life * 6);
+      p.s.position.x += Math.sin(t * 1.3 + ph) * dt * 0.02;
+      p.s.position.z += Math.cos(t * 1.1 + ph) * dt * 0.02;
+      const k = p.life / p.max;
+      p.s.scale.setScalar((0.08 + 0.06 * p.amount) * (1 + 4.5 * (1 - Math.pow(1 - Math.min(1, k * 1.2), 2))));
+      const sm = p.s.material as THREE.SpriteMaterial;
+      sm.rotation += (p.s.userData.spin ?? 0) * dt;
+      sm.opacity = 0.3 * p.amount * Math.min(1, p.life * 4) * Math.pow(1 - k, 1.5);
       if (p.life >= p.max) {
         this.scene.remove(p.s);
         this.smoke.splice(i, 1);
@@ -3838,6 +3879,12 @@ export class World {
           const mesh = o as THREE.Mesh;
           if (mesh.isMesh) mesh.castShadow = !LOW;
         });
+        // Holz sauber statt verrauschter Textur: Nussbaum mit feiner Maserung, Griffe/Kanten in Messing
+        const nut = new THREE.MeshStandardMaterial({ map: walnutTex(), color: '#d8b89a', roughness: 0.42 });
+        m.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) mesh.material = nut;
+        });
         g.remove(simple);
         g.add(m);
         this.sehpaTop = (0.224 + 0.024) * 1.7 + 0.002;
@@ -4063,6 +4110,13 @@ export class World {
   }
 
   private orderMesh(item: OrderItem, variant = 0) {
+    // Tee, Oralet, Türk kahvesi, Sahlep: sauber modelliert
+    const clean = makeDrink(item);
+    if (clean) {
+      clean.scale.setScalar(1.4);
+      clean.traverse((o) => ((o as THREE.Mesh).castShadow = !LOW));
+      return clean;
+    }
     const g = new THREE.Group();
     const saucer = (col: string) => {
       const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.008, 20), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 }));
@@ -4218,3 +4272,28 @@ export class World {
     };
   }
 }
+
+/** feine Nussbaum-Maserung (für die Beistelltische) */
+let walnutT: THREE.Texture | null = null;
+function walnutTex() {
+  if (walnutT) return walnutT;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#8a5a36';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i++) {
+    const y = Math.random() * 256;
+    g.strokeStyle = `rgba(60,30,12,${0.08 + Math.random() * 0.18})`;
+    g.lineWidth = 0.6 + Math.random() * 1.8;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.bezierCurveTo(80, y + (Math.random() - 0.5) * 14, 170, y + (Math.random() - 0.5) * 14, 256, y + (Math.random() - 0.5) * 6);
+    g.stroke();
+  }
+  walnutT = new THREE.CanvasTexture(c);
+  walnutT.colorSpace = THREE.SRGBColorSpace;
+  walnutT.wrapS = walnutT.wrapT = THREE.RepeatWrapping;
+  return walnutT;
+}
+
