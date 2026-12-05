@@ -39,12 +39,23 @@ export interface Avatar {
   pantsColor?: string;
 }
 
+/** was man von einem Spieler sieht: Level und gekaufte Sachen (Titel, Rahmen, Steine, Effekt) */
+export interface Look {
+  level: number;
+  title?: string;
+  frame?: string;
+  tiles?: string;
+  fx?: string;
+  felt?: string;
+  tavla?: string;
+}
 export interface PlayerInfo {
   id: string;
   name: string;
   avatar: Avatar;
   signature: string | null;
   bot: boolean;
+  look?: Look;
 }
 
 export type QuickKey =

@@ -100,6 +100,10 @@ export const sfx = {
   finish: () => {
     for (let i = 0; i < 5; i++) setTimeout(() => sfx.tile(), i * 60);
   },
+  /** Münzen klimpern */
+  coin: () => {
+    for (let i = 0; i < 4; i++) setTimeout(() => click(2200 + Math.random() * 900, 0.12, 0.05, 'triangle'), i * 70);
+  },
   shuffle: () => {
     for (let i = 0; i < 12; i++) setTimeout(() => noise(0.06, 0.15, 3000), i * 45);
   },

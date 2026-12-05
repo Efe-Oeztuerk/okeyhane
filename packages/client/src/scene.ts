@@ -9,6 +9,7 @@ import { City } from './city.ts';
 import { tileMesh } from './tileArt.ts';
 import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
+import { nameLook } from './shopData.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
 import { makeShisha, animateShisha, type ShishaStyle } from './props.ts';
@@ -72,6 +73,8 @@ export interface GameVisual {
   finisher?: number | null;
   /** linker Nachbar je Platz (bei 2/3 Spielern nicht immer s−1) */
   leftOf?: number[];
+  /** gekaufte Stein-Sets je Platz */
+  skins?: (string | null | undefined)[];
 }
 
 export class World {
@@ -870,6 +873,7 @@ export class World {
     meshes.push(top);
     this.scene.add(top);
     const felt = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.08), new THREE.MeshStandardMaterial({ map: D.feltTexture(), roughness: 1 }));
+    this.felts[spot] = felt;
     felt.rotation.x = -Math.PI / 2;
     felt.position.set(sp.x, TABLE_Y - 0.004, sp.z);
     felt.receiveShadow = true;
@@ -909,6 +913,7 @@ export class World {
     const meshes: THREE.Object3D[] = [];
     // helles Eichenholz, damit sich das dunkle Brett abhebt
     const wood = new THREE.MeshStandardMaterial({ color: '#b98a55', roughness: 0.6 });
+    this.tavlaTops.push(wood);
     const W = 0.86;
     const D2 = 1.0;
     const top = new THREE.Mesh(new THREE.BoxGeometry(W, 0.045, D2), wood);
@@ -1141,7 +1146,10 @@ export class World {
     for (let s = 0; s < 4; s++) {
       const p = seats[s];
       const key = p ? p.id + JSON.stringify(p.avatar) + p.name : '';
-      if (key === this.avatarSpecs[s]) continue;
+      if (key === this.avatarSpecs[s]) {
+        if (p) this.avatars[s]?.setLook(p.name, nameLook((p as any).look));
+        continue;
+      }
       this.avatarSpecs[s] = key;
       const old = this.avatars[s];
       if (old) this.tableRoot.remove(old.root);
@@ -1165,6 +1173,7 @@ export class World {
       a.root.visible = (s !== mySeat || !!this.third) && !this.hiddenSeats.has(s);
       this.tableRoot.add(a.root);
       this.avatars[s] = a;
+      a.setLook(p.name, nameLook((p as any).look));
       // eigene Nargile neben dem Stuhl (Seite des Schlauchs)
       a.root.updateMatrix();
       const sh = makeShisha((p.avatar.shisha as ShishaStyle) ?? 'classic');
@@ -1176,6 +1185,89 @@ export class World {
   }
 
   private shakeT = 0;
+  private felts: THREE.Mesh[] = [];
+  private feltNow = '';
+  /** gekaufter Tischfilz des Tischbesitzers (null = normal grün) */
+  setFelt(item: string | null, spot: number) {
+    const key = (item ?? '') + '@' + spot;
+    if (key === this.feltNow) return;
+    this.feltNow = key;
+    const col: Record<string, string> = { felt_blue: '#1d3f6e', felt_red: '#6b1a24', felt_purple: '#46205e', felt_black: '#141414' };
+    this.felts.forEach((f, i) => {
+      if (!f) return;
+      const m = f.material as THREE.MeshStandardMaterial;
+      m.map?.dispose();
+      m.map = D.feltTexture(i === spot && item ? (col[item] ?? '#1f5a3a') : '#1f5a3a');
+      m.needsUpdate = true;
+    });
+  }
+  /** gekauftes Tavla-Brett: Tischplatte der Tavla-Ecke einfärben */
+  private tavlaTops: THREE.MeshStandardMaterial[] = [];
+  setTavlaSkin(item: string | null) {
+    const col = item === 'tavla_walnut' ? '#5b3a22' : item === 'tavla_marble' ? '#e9e6df' : '#b98a55';
+    this.tavlaTops.forEach((m) => {
+      m.color.set(col);
+      m.roughness = item === 'tavla_marble' ? 0.25 : 0.6;
+    });
+  }
+
+  /** Effekt beim Fertigwerfen (gekauft): Knall, Funken, Feuer, Goldregen */
+  finishFx(seat: number, fx: string | null | undefined) {
+    if (!fx) return;
+    const dir = seatPos(seat);
+    const at = new THREE.Vector3(dir.x * 0.3, TABLE_Y + 0.03, dir.z * 0.3).add(this.tableRoot.position);
+    if (fx === 'fx_slam') {
+      sfx.slam();
+      setTimeout(() => sfx.slam(), 180);
+      this.shakeT = 0.55;
+    }
+    const n = ECO ? 14 : fx === 'fx_gold' ? 60 : 40;
+    const color = fx === 'fx_sparks' ? '#ffd35a' : fx === 'fx_fire' ? '#ff6a1f' : fx === 'fx_gold' ? '#f2c14e' : '#d9c7a4';
+    const tex = this.sparkTex ?? (this.sparkTex = D.smokeSprite());
+    const parts: { s: THREE.Sprite; v: THREE.Vector3; life: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const size = fx === 'fx_fire' ? 0.07 + Math.random() * 0.06 : fx === 'fx_gold' ? 0.035 : 0.03 + Math.random() * 0.02;
+      sp.scale.setScalar(size);
+      const p0 = at.clone();
+      let v: THREE.Vector3;
+      if (fx === 'fx_gold') {
+        p0.set(this.tableRoot.position.x + (Math.random() - 0.5) * 1.1, TABLE_Y + 0.9 + Math.random() * 0.4, this.tableRoot.position.z + (Math.random() - 0.5) * 1.1);
+        v = new THREE.Vector3(0, -0.6 - Math.random() * 0.4, 0);
+      } else if (fx === 'fx_fire') v = new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 0.25);
+      else {
+        const a = Math.random() * Math.PI * 2;
+        const sp2 = fx === 'fx_slam' ? 0.5 : 1.1;
+        v = new THREE.Vector3(Math.cos(a) * sp2 * Math.random(), 0.4 + Math.random() * 0.9, Math.sin(a) * sp2 * Math.random());
+      }
+      sp.position.copy(p0);
+      this.scene.add(sp);
+      parts.push({ s: sp, v, life: 0.9 + Math.random() * 0.7 });
+    }
+    if (fx !== 'fx_slam') sfx.finish();
+    let last = performance.now();
+    const step = () => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      let alive = 0;
+      for (const p of parts) {
+        if (p.life <= 0) continue;
+        p.life -= dt;
+        if (fx !== 'fx_fire' && fx !== 'fx_gold') p.v.y -= 2.2 * dt;
+        p.s.position.addScaledVector(p.v, dt);
+        (p.s.material as THREE.SpriteMaterial).opacity = Math.max(0, Math.min(1, p.life * 1.5));
+        if (fx === 'fx_gold') p.s.material.rotation += dt * 6;
+        if (p.life <= 0) {
+          this.scene.remove(p.s);
+          p.s.material.dispose();
+        } else alive++;
+      }
+      if (alive) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  private sparkTex: THREE.Texture | null = null;
   private decoShishas: THREE.Group[] = [];
   private seatShishas: (THREE.Group | null)[] = [null, null, null, null];
 
@@ -2601,7 +2693,7 @@ export class World {
         for (let i = 0; i < n; i++) {
           const row = Math.floor(i / perRow);
           const col = i % perRow;
-          const m = tileMesh(tiles ? tiles[i] : null, !!tiles);
+          const m = tileMesh(tiles ? tiles[i] : null, !!tiles, v.skins?.[s]);
           m.position.set((col - (Math.min(n - row * perRow, perRow) - 1) / 2) * 0.039, 0.06 + row * 0.052, -0.01 + row * 0.005);
           // Steine zeigen zum Besitzer; aufgedeckt zum Tisch
           m.rotation.y = tiles ? Math.PI : 0;
@@ -2711,7 +2803,7 @@ export class World {
       const pile = v.finisher === s ? v.discards[s].slice(0, -1) : v.discards[s];
       const shown = pile.slice(-4);
       shown.forEach((tile, i) => {
-        const m = tileMesh(tile, true);
+        const m = tileMesh(tile, true, v.skins?.[s]);
         m.scale.setScalar(FLAT);
         m.rotation.x = -Math.PI / 2;
         m.rotation.z = readRot + (i - shown.length + 1) * 0.08;
@@ -2778,7 +2870,7 @@ export class World {
       const g = new THREE.Group();
       g.userData.meld = idx;
       meld.tiles.forEach((tile, i) => {
-        const m = tileMesh(tile, true);
+        const m = tileMesh(tile, true, v.skins?.[(meld as any).owner]);
         m.scale.setScalar(1.05);
         m.rotation.x = -Math.PI / 2;
         m.rotation.z = readRot;

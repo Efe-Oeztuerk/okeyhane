@@ -6,10 +6,10 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { OkeyGame, GameError, botTurn, defaultRules, autoLayout, rackIsFinished, isCompleteMelds, isCompletePairs, PistiGame, PistiError, pistiBotTurn, BatakGame, BatakError, batakBotTurn, TavlaGame, TavlaError, tavlaBotTurn, okeySeats, okeyIsTeams, type TableRules, type Mode } from '@okeyhane/engine';
-import type { Avatar, MediaState, PlayerInfo } from './protocol.ts';
+import { OkeyGame, GameError, botTurn, defaultRules, autoLayout, rackIsFinished, isCompleteMelds, isCompletePairs, PistiGame, PistiError, pistiBotTurn, BatakGame, BatakError, batakBotTurn, TavlaGame, TavlaError, tavlaBotTurn, okeySeats, okeyIsTeams, STAKES, type TableRules, type Mode } from '@okeyhane/engine';
+import type { Avatar, MediaState, PlayerInfo, Look } from './protocol.ts';
 import { loadStats, recordResult, getStats } from './stats.ts';
-import { accounts, AccountError, type UserRow, type FriendRow } from './accounts.ts';
+import { accounts, AccountError, type UserRow, type FriendRow, type Wallet } from './accounts.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +40,8 @@ interface Client {
   lastSocial: string;
   /** exklusive Figuren, die dieser Account besitzt */
   owns: Set<string>;
+  /** Spielgeld, Level, gekaufte Sachen (nur mit Account) */
+  wallet: Wallet | null;
   /** geheimer Schlüssel nur für diesen Browser (Download exklusiver Figuren) */
   dl: string;
 }
@@ -75,6 +77,10 @@ interface Table {
   /** Anordnung der Steine auf den Brettern (32 Plätze, Stein-IDs) – wird am Handende gezeigt */
   layouts: Record<number, (number | null)[]>;
   closeTimer?: NodeJS.Timeout | null;
+  /** Geld-Tisch: wer hat für das laufende Spiel bezahlt (Platz → Account-ID) */
+  pot?: { stake: number; payers: Map<number, string> } | null;
+  /** wer hat diese Runde dem ganzen Tisch Çay ausgegeben (☕ Abi) */
+  abi?: number | null;
 }
 
 const tables = new Map<string, Table>();
@@ -117,6 +123,121 @@ function cleanAvatar(c: Client, a: Avatar): Avatar {
   if (a && a.style === 'real' && a.realBase && exclusive.has(a.realBase) && !c.owns.has(a.realBase)) return { ...a, realBase: a.body === 'f' ? 'qf' : 'qm' };
   return a;
 }
+// ------------------------------------------------------------------ Spielgeld (Geld-Tische, Level, Shop)
+// Geld wird nur vom Server gebucht: die Datenbank-Funktion verlangt ein Geheimnis, das nur auf Render liegt.
+const MONEY_SECRET =
+  process.env.OKEY_SECRET ??
+  (process.env.METERED_API_KEY || process.env.TURN_CREDENTIAL
+    ? crypto.createHmac('sha256', (process.env.METERED_API_KEY || process.env.TURN_CREDENTIAL)!).update('okey-money-v1').digest('hex')
+    : process.env.OKEY_MOCK_DB === '1'
+      ? 'mock'
+      : '');
+let moneyOk = false;
+if (MONEY_SECRET)
+  accounts
+    .serverRegister(crypto.createHash('sha256').update(MONEY_SECRET).digest('hex'))
+    .then((ok) => {
+      moneyOk = !!ok;
+      if (!ok) console.error('Spielgeld: Server-Geheimnis passt nicht – Geld-Tische deaktiviert');
+    })
+    .catch((e) => console.error('Spielgeld', e));
+/** Preise bei Ahmet an Geld-Tischen */
+const ORDER_PRICE: Record<string, number> = { cay: 50, kahve: 100, kuruyemis: 80, su: 20, oralet: 50, sahlep: 120, icecek: 80 };
+const RAKE = 0.05;
+function lookOf(w: Wallet | null): Look | undefined {
+  if (!w) return undefined;
+  const e = w.equipped ?? {};
+  return { level: w.level, title: e.title, frame: e.frame, tiles: e.tiles, fx: e.fx, felt: e.felt, tavla: e.tavla };
+}
+/** neuer Kontostand → an den Spieler, Aussehen am Tisch aktualisieren */
+function setWallet(c: Client, w: Wallet | null, extra: Record<string, unknown> = {}) {
+  const before = JSON.stringify(c.info.look ?? null);
+  c.wallet = w;
+  c.info.look = lookOf(w);
+  send(c, { type: 'wallet', wallet: w, ...extra });
+  if (c.table && JSON.stringify(c.info.look ?? null) !== before) pushTable(c.table);
+}
+async function loadWallet(c: Client) {
+  if (!c.token) return setWallet(c, null);
+  try {
+    setWallet(c, await accounts.wallet(c.token));
+  } catch (e) {
+    console.error('Wallet', e);
+  }
+}
+/** Geld/XP buchen (negativ = abziehen). Wirft bei zu wenig Geld. */
+async function money(c: Client | null, userId: string, delta: number, xp: number) {
+  if (!moneyOk) throw new GameError('Spielgeld gerade nicht verfügbar');
+  const w = await accounts.money(MONEY_SECRET, userId, Math.round(delta), xp);
+  const cl = c ?? [...clients.values()].find((x) => x.user?.id === userId) ?? null;
+  if (cl) setWallet(cl, w, { delta: Math.round(delta), levelUps: w.levelUps });
+  return w;
+}
+const isOkeyMode = (m: Mode) => m === 'standard' || m === 'okey101' || m === 'perisan';
+/** Geld-Tisch: alle Menschen zahlen den Einsatz (sonst bekommt keiner etwas abgezogen) */
+async function collectStakes(t: Table) {
+  const stake = t.rules.stake;
+  const payers = new Map<number, string>();
+  try {
+    for (const seat of activeSeats(t)) {
+      const cl = t.seats[seat].client;
+      if (!cl) continue;
+      if (!cl.user) throw new GameError(`${cl.info.name}: Geld-Tische nur mit Account`);
+      try {
+        await money(cl, cl.user.id, -stake, 0);
+      } catch (e) {
+        if (e instanceof AccountError && e.message === 'notEnoughCoins') throw new GameError(`${cl.info.name} hat nicht genug Geld (${stake.toLocaleString('de-DE')} nötig)`);
+        throw e;
+      }
+      payers.set(seat, cl.user.id);
+    }
+  } catch (e) {
+    for (const [, uid] of payers) await money(null, uid, stake, 0).catch(() => {});
+    throw e;
+  }
+  t.pot = { stake, payers };
+  t.abi = null;
+}
+/** Spielende am Geld-Tisch: Gewinner teilen den Pott (minus 5 % Masa parası), alle bekommen XP */
+function payout(t: Table, winners: number[], losers: number[], draw: boolean) {
+  const pot = t.pot;
+  if (!pot) return;
+  t.pot = null;
+  // nur echte Einsätze zählen (Bots bringen kein Geld mit → gegen Bots kann man nicht „farmen“)
+  const total = pot.stake * pot.payers.size;
+  const still = (seat: number) => {
+    const uid = pot.payers.get(seat);
+    const cl = t.seats[seat].client;
+    return uid && cl?.user?.id === uid ? uid : null;
+  };
+  if (draw) {
+    for (const uid of pot.payers.values()) void money(null, uid, pot.stake, 15).catch((e) => console.error('Auszahlung', e));
+    broadcast(t, { type: 'potResult', draw: true, total });
+    return;
+  }
+  const prize = Math.floor((total * (1 - RAKE)) / Math.max(1, winners.length));
+  for (const seat of winners) {
+    const uid = still(seat);
+    if (uid) void money(null, uid, prize, 60).catch((e) => console.error('Auszahlung', e));
+  }
+  for (const seat of losers) {
+    const uid = still(seat);
+    if (uid) void money(null, uid, 0, 25).catch((e) => console.error('XP', e));
+  }
+  broadcast(t, { type: 'potResult', winners, prize, total, rake: Math.round(total * RAKE) });
+}
+/** Spiel abgebrochen: alle bekommen ihren Einsatz zurück – außer wer abbricht */
+function refundPot(t: Table, except: Client | null) {
+  const pot = t.pot;
+  if (!pot) return;
+  t.pot = null;
+  for (const [seat, uid] of pot.payers) {
+    if (except?.user?.id === uid) continue;
+    if (t.seats[seat].client?.user?.id !== uid) continue;
+    void money(null, uid, pot.stake, 0).catch(() => {});
+  }
+}
+
 /** darf dieser Browser die Figur laden? (Besitzer selbst oder am selben Tisch wie ein Träger) */
 function mayDownload(c: Client, model: string) {
   if (c.owns.has(model)) return true;
@@ -219,6 +340,11 @@ function tableSummary(t: Table) {
     signatures: t.signatures,
     spot: t.spot,
     ready: [...t.ready],
+    // Aussehen des Tisches: gekaufter Filz / Tavla-Brett des Tischbesitzers
+    felt: clients.get(t.ownerId)?.info.look?.felt ?? null,
+    tavlaSkin: clients.get(t.ownerId)?.info.look?.tavla ?? null,
+    abi: t.abi ?? null,
+    pot: t.pot ? t.pot.stake * t.pot.payers.size : 0,
   };
 }
 
@@ -501,6 +627,7 @@ function afterAction(t: Table) {
         }
       }
     });
+    if (t.pot) payout(t, winners, losers, g.winnerTeam === null);
     if (winners.length && losers.length) {
       // Verlierer zahlt den Çay: Sieger-/Verliererpose, danach bringt Ahmet allen leise einen Tee
       const payer = losers.find((s) => t.seats[s].client) ?? losers[0];
@@ -549,6 +676,24 @@ function refreshUser(id: string) {
   for (const o of online.get(id) ?? []) void refreshFriends(o);
 }
 
+async function handleShop(c: Client, m: Msg) {
+  if (!c.token) return send(c, { type: 'error', text: 'Nur mit Account' });
+  try {
+    if (m.type === 'shop') {
+      const [items, w] = await Promise.all([accounts.shopList(), accounts.wallet(c.token)]);
+      setWallet(c, w);
+      send(c, { type: 'shop', items });
+    } else if (m.type === 'buy') setWallet(c, await accounts.buy(c.token, String(m.item)), { bought: String(m.item) });
+    else if (m.type === 'equip') setWallet(c, await accounts.equip(c.token, String(m.kind), m.item ? String(m.item) : null));
+    else if (m.type === 'daily') {
+      const w = await accounts.daily(c.token);
+      setWallet(c, w, { delta: w.bonus, bonus: true });
+    }
+  } catch (e) {
+    send(c, { type: 'error', key: e instanceof AccountError ? e.message : 'server' });
+  }
+}
+
 async function handleAccount(c: Client, m: Msg) {
   try {
     if (m.type === 'logout') {
@@ -559,6 +704,7 @@ async function handleAccount(c: Client, m: Msg) {
       c.token = null;
       c.friends = [];
       c.owns = new Set();
+      setWallet(c, null);
       c.info.avatar = cleanAvatar(c, c.info.avatar);
       send(c, { type: 'loggedOut' });
       if (c.table) pushTable(c.table);
@@ -581,6 +727,7 @@ async function handleAccount(c: Client, m: Msg) {
       c.token = res.token;
       c.info.name = res.user.username;
       await loadOwned(c);
+      await loadWallet(c);
       if (res.user.avatar) c.info.avatar = cleanAvatar(c, res.user.avatar);
       setOnline(c, true);
       send(c, { type: 'auth', token: res.token, user: { ...res.user, avatar: c.info.avatar }, owns: [...c.owns], dl: c.dl });
@@ -746,7 +893,9 @@ function handle(c: Client, m: Msg) {
       }
       const isFree = (i: number) => !table.seats[i].client && !table.seats[i].bot;
       const free = activeSeats(table).find(isFree) ?? table.seats.findIndex((s, i) => isFree(i));
-      if (!m.spectate && free >= 0 && !table.started) {
+      const needAcc = table.rules.stake > 0 && !c.user;
+      if (needAcc && !m.spectate) send(c, { type: 'error', text: 'Geld-Tisch: zum Mitspielen brauchst du einen Account – du schaust zu' });
+      if (!m.spectate && !needAcc && free >= 0 && !table.started) {
         table.seats[free].client = c;
         c.seat = free;
       } else {
@@ -782,6 +931,12 @@ function handle(c: Client, m: Msg) {
     case 'leaderboard':
       void handleAccount(c, m);
       return;
+    case 'shop':
+    case 'buy':
+    case 'equip':
+    case 'daily':
+      void handleShop(c, m);
+      return;
     case 'lobbies':
       c.lastSocial = '';
       pushSocial(c);
@@ -806,6 +961,8 @@ function handle(c: Client, m: Msg) {
         const s = Number(m.seat);
         const seat = t.seats[s];
         if (!activeSeats(t).includes(s)) throw new GameError('Dieser Platz spielt in diesem Modus nicht mit');
+        if (t.rules.stake > 0 && !c.user) throw new GameError('Geld-Tisch: nur mit Account');
+        if (t.rules.stake > 0 && t.started) throw new GameError('Geld-Tisch: einsteigen erst beim nächsten Spiel');
         if (!seat || seat.client) throw new GameError('Platz besetzt');
         // Vor dem Start nur freie Plätze; im laufenden Spiel darf man einen Bot ablösen
         if (seat.bot && !t.started) throw new GameError('Platz besetzt');
@@ -880,6 +1037,29 @@ function handle(c: Client, m: Msg) {
         } else if (t.spot === TAVLA_SPOT) t.spot = 0;
         if (t.rules.mode === 'pisti' && t.rules.pistiPlayers === 2) for (const i of [1, 3]) t.seats[i].bot = null;
         t.rules.okeyPlayers = ([2, 3, 4] as const).includes(Number(t.rules.okeyPlayers) as any) ? (Number(t.rules.okeyPlayers) as 2 | 3 | 4) : 4;
+        {
+          const st = Number(t.rules.stake) || 0;
+          const okStake = (STAKES as readonly number[]).includes(st) && isOkeyMode(t.rules.mode);
+          if (st > 0 && !okStake) t.rules.stake = 0;
+          else if (st > 0 && !c.user) {
+            t.rules.stake = 0;
+            send(c, { type: 'error', text: 'Geld-Tische nur mit Account' });
+          } else if (st > 0 && (c.wallet?.coins ?? 0) < st) {
+            t.rules.stake = 0;
+            send(c, { type: 'error', text: `Nicht genug Geld für ${st.toLocaleString('de-DE')}` });
+          } else t.rules.stake = st;
+          // Geld-Tisch: Gäste stehen auf und schauen zu
+          if (t.rules.stake > 0)
+            for (let i = 0; i < 4; i++) {
+              const cl = t.seats[i].client;
+              if (cl && !cl.user) {
+                t.seats[i].client = null;
+                cl.seat = null;
+                t.spectators.add(cl);
+                send(cl, { type: 'error', text: 'Geld-Tisch: nur mit Account – du schaust zu' });
+              }
+            }
+        }
         t.rules.okeyTeams = t.rules.okeyTeams !== false;
         compactSeats(t);
         {
@@ -943,6 +1123,23 @@ function handle(c: Client, m: Msg) {
         if (act.some((i) => !t.seats[i].client && !t.seats[i].bot)) throw new GameError(act.length === 2 ? 'Beide Plätze müssen besetzt sein' : `Alle ${act.length} Plätze müssen besetzt sein`);
         // Pişti zu zweit: die anderen beiden Plätze bleiben frei
         for (let i = 0; i < 4; i++) if (!act.includes(i)) t.seats[i].bot = null;
+        if (t.rules.stake > 0) {
+          if ((t as any).starting) return;
+          (t as any).starting = true;
+          collectStakes(t)
+            .then(() => {
+              t.game = newGame(t);
+              t.started = true;
+              t.signatures = {};
+              t.recorded = false;
+              pushTable(t);
+              afterAction(t);
+              broadcast(t, { type: 'sfx', kind: 'shuffle' });
+            })
+            .catch((e) => send(c, { type: 'error', text: e instanceof GameError ? e.message : 'Fehler beim Einsatz' }))
+            .finally(() => ((t as any).starting = false));
+          return;
+        }
         t.game = newGame(t);
         t.started = true;
         t.signatures = {};
@@ -955,6 +1152,23 @@ function handle(c: Client, m: Msg) {
       case 'rematch': {
         if (!isOwner) throw new GameError('Nur der Tischbesitzer');
         if (!t.game?.gameOver) throw new GameError('Spiel läuft noch');
+        if (t.rules.stake > 0) {
+          if ((t as any).starting) return;
+          (t as any).starting = true;
+          collectStakes(t)
+            .then(() => {
+              t.game = newGame(t);
+              t.ready.clear();
+              t.signatures = {};
+              t.recorded = false;
+              pushTable(t);
+              afterAction(t);
+              broadcast(t, { type: 'sfx', kind: 'shuffle' });
+            })
+            .catch((e) => send(c, { type: 'error', text: e instanceof GameError ? e.message : 'Fehler beim Einsatz' }))
+            .finally(() => ((t as any).starting = false));
+          return;
+        }
         t.game = newGame(t);
         t.ready.clear();
         t.signatures = {};
@@ -970,6 +1184,10 @@ function handle(c: Client, m: Msg) {
         if (t.game && !t.game.gameOver && t.game.hand.phase !== 'handOver') throw new GameError('Erst nach der Hand');
         if (t.botTimer) clearTimeout(t.botTimer);
         if (t.turnTimer) clearTimeout(t.turnTimer);
+        // Geld-Tisch abgebrochen: alle zurück, nur wer abbricht verliert seinen Einsatz
+        if (t.game && !t.game.gameOver) refundPot(t, c);
+        t.pot = null;
+        t.abi = null;
         t.ready.clear();
         t.layouts = {};
         t.game = null;
@@ -1101,6 +1319,26 @@ function handle(c: Client, m: Msg) {
         const now = Date.now();
         const wait = ORDER_GAP_MS - (now - ((c as any).lastOrder ?? 0));
         if (wait > 0) return send(c, { type: 'error', key: 'orderWait', secs: Math.ceil(wait / 1000) });
+        // Geld-Tisch: Ahmet will bezahlt werden; „treat“ = ganzer Tisch bekommt dasselbe (☕ Abi)
+        if (t.rules.stake > 0 && c.user) {
+          const seatsAll = activeSeats(t).filter((i) => t.seats[i].client || t.seats[i].bot);
+          const treat = !!m.treat;
+          const cost = list.reduce((a, x) => a + (ORDER_PRICE[x] ?? 50), 0) * (treat ? seatsAll.length : 1);
+          (c as any).lastOrder = now;
+          const seat = c.seat;
+          const uid = c.user.id;
+          money(c, uid, -cost, 0)
+            .then(() => {
+              const variants = list.map((x) => (x === 'icecek' ? Math.floor(Math.random() * 7) : 0));
+              if (treat) {
+                t.abi = seat;
+                pushTable(t);
+                for (const s2 of seatsAll) broadcast(t, { type: 'order', seat: s2, items: list, item: list[0], from: c.info.name, variants, variant: variants[0], reply: -1, treat: true, paid: cost });
+              } else broadcast(t, { type: 'order', seat, items: list, item: list[0], from: c.info.name, variants, variant: variants[0], reply: -1, paid: cost });
+            })
+            .catch(() => send(c, { type: 'error', text: 'Nicht genug Geld für die Bestellung' }));
+          return;
+        }
         (c as any).lastOrder = now;
         // İçecek: Ahmet bringt eine zufällige Dose (für alle dieselbe)
         const variants = list.map((x) => (x === 'icecek' ? Math.floor(Math.random() * 7) : 0));
@@ -1362,6 +1600,7 @@ wss.on('connection', (ws) => {
     friends: [],
     lastSocial: '',
     owns: new Set(),
+    wallet: null,
     dl: crypto.randomBytes(18).toString('hex'),
   };
   c.info.id = c.id;

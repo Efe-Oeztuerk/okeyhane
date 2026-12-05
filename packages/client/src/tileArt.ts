@@ -89,18 +89,61 @@ const tileGeoDown = new THREE.BoxGeometry(0.036, 0.05, 0.012);
 const sideMat = new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.5 });
 const backMat = new THREE.MeshStandardMaterial({ color: '#e6d8b8', roughness: 0.5 });
 
+// gekaufte Stein-Sets: Seiten und Rückseite in anderem Material (Vorderseite bleibt gut lesbar)
+let marbleTex: THREE.Texture | null = null;
+function marble() {
+  if (marbleTex) return marbleTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f1efea';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 9; i++) {
+    g.strokeStyle = `rgba(120,120,130,${0.15 + Math.random() * 0.25})`;
+    g.lineWidth = 0.6 + Math.random() * 1.6;
+    g.beginPath();
+    let x = Math.random() * 128,
+      y = 0;
+    g.moveTo(x, y);
+    while (y < 128) {
+      x += (Math.random() - 0.5) * 18;
+      y += 6 + Math.random() * 10;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  marbleTex = new THREE.CanvasTexture(c);
+  marbleTex.colorSpace = THREE.SRGBColorSpace;
+  return marbleTex;
+}
+const skinMats = new Map<string, { side: THREE.Material; back: THREE.Material }>();
+export function tileSkinMats(skin?: string | null): { side: THREE.Material; back: THREE.Material } {
+  if (!skin) return { side: sideMat, back: backMat };
+  let m = skinMats.get(skin);
+  if (m) return m;
+  const mk = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
+  if (skin === 'tiles_ebony') m = { side: mk({ color: '#3a2416', roughness: 0.35 }), back: mk({ color: '#2a1a10', roughness: 0.3 }) };
+  else if (skin === 'tiles_marble') m = { side: mk({ map: marble(), roughness: 0.25 }), back: mk({ map: marble(), roughness: 0.2 }) };
+  else if (skin === 'tiles_gold') m = { side: mk({ color: '#e0b04a', metalness: 0.55, roughness: 0.3, emissive: '#5a3a00', emissiveIntensity: 0.35 }), back: mk({ color: '#d6a43c', metalness: 0.55, roughness: 0.28, emissive: '#5a3a00', emissiveIntensity: 0.35 }) };
+  else if (skin === 'tiles_ruby') m = { side: mk({ color: '#a3122e', roughness: 0.22, emissive: '#3a0010', emissiveIntensity: 0.4 }), back: mk({ color: '#8c0f27', roughness: 0.2, emissive: '#3a0010', emissiveIntensity: 0.4 }) };
+  else m = { side: sideMat, back: backMat };
+  skinMats.set(skin, m);
+  return m;
+}
+
 /** Ein Stein als 3D-Objekt. Vorderseite +Z. */
-export function tileMesh(tile: Tile | null, faceUp = true): THREE.Mesh {
+export function tileMesh(tile: Tile | null, faceUp = true, skin?: string | null): THREE.Mesh {
+  const sk = tileSkinMats(skin);
   // Gesicht leuchtet leicht selbst → im dunklen Café nicht matschig, Farben bleiben kräftig
   if (!faceUp) {
-    const d = new THREE.Mesh(tileGeoDown, backMat);
+    const d = new THREE.Mesh(tileGeoDown, sk.back);
     d.castShadow = true;
     d.userData.tile = tile;
     return d;
   }
   const map = tileTexture(tile);
   const faceMat = new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
-  const m = new THREE.Mesh(tileGeo, [sideMat, faceMat, backMat]);
+  const m = new THREE.Mesh(tileGeo, [sk.side, faceMat, sk.back]);
   m.castShadow = true;
   m.userData.tile = tile;
   return m;

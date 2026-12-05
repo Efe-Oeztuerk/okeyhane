@@ -716,3 +716,73 @@ body.phone .hud-left:not(.compact) .row button.small { padding: 4px 8px; font-si
 body.phone .hud-left:not(.compact) .code { font-size: 26px; }
 body.phone .hud-left:not(.compact) .people .p { padding: 3px 0; font-size: 14px; }
 .menu .card > * { min-width: 0; }
+
+/* ---------------- Spielgeld */
+.walletbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: rgba(214,168,74,.1); border: 1px solid rgba(214,168,74,.35); }
+.walletbar:empty { display: none; }
+.wb-coins { font-weight: 800; color: #ffd76a; font-size: 16px; white-space: nowrap; }
+.wb-level { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 80px; }
+.xpbar { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #d6a84a, #ffe08a); }
+.menu .actions .walletbar button { width: auto; flex: none; padding: 5px 10px; font-size: 13px; }
+.walletbar .gift { background: #2d5a3a; animation: giftpulse 1.4s infinite; }
+@keyframes giftpulse { 50% { box-shadow: 0 0 0 4px rgba(120,220,140,.25); } }
+.lv-badge { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(#ffe08a, #b8862a); color: #2a1a0e; font-weight: 900; font-style: normal; font-size: 15px; }
+.lv-badge.small { width: 24px; height: 24px; font-size: 12px; }
+.lv-badge.tiny { width: 17px; height: 17px; font-size: 10px; margin-right: 4px; vertical-align: 1px; }
+.m-create { display: flex; gap: 8px; }
+.menu .actions .m-create button.primary { flex: 1.4; }
+.menu .actions .m-create button.money { flex: 1; width: auto; background: linear-gradient(#5a4210, #3a2a08); border: 1px solid #d6a84a; color: #ffe08a; white-space: nowrap; }
+.coinfly { position: fixed; left: 50%; top: 38%; transform: translateX(-50%); z-index: 90; font-size: 26px; font-weight: 900; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.7); animation: coinfly 2.2s ease-out forwards; }
+.coinfly.plus { color: #ffe08a; }
+.coinfly.minus { color: #ff9a8a; }
+@keyframes coinfly { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
+.levelup { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 30px; border-radius: 18px; background: rgba(30,20,8,.95); border: 2px solid #d6a84a; color: #ffe9c4; font-size: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.6); animation: popin .4s ease-out; }
+.levelup .lv-badge { width: 64px; height: 64px; font-size: 30px; }
+.levelup b { font-size: 24px; color: #ffe08a; }
+.shop-modal .modal-box, .shop-modal > div { max-width: 560px; }
+.shop-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.shop-list { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow: auto; }
+.shop-item { display: grid; grid-template-columns: 46px 1fr auto; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid transparent; }
+.shop-item.on { border-color: var(--gold); background: rgba(214,168,74,.1); }
+.shop-item .sw { width: 46px; height: 40px; border-radius: 7px; display: grid; place-items: center; font-weight: 800; color: #c33; font-family: Georgia, serif; font-size: 18px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+.shop-item .sw.fx { font-size: 20px; }
+.shop-item .sw.title { font-size: 9px; color: #f2c14e; font-family: inherit; text-align: center; line-height: 1.1; }
+.shop-item .sw.frame { border: 4px solid; color: #ffe9c4; font-size: 12px; font-family: inherit; }
+.si-text { display: flex; flex-direction: column; min-width: 0; }
+.si-text .muted { font-size: 12px; }
+.si-on { color: var(--gold); font-weight: 700; white-space: nowrap; }
+.si-lock { opacity: .7; white-space: nowrap; font-size: 13px; }
+button.poor { opacity: .5; }
+.stake-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
+.stake { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: linear-gradient(#4a360c, #2e2006); border: 1px solid #a8823a; color: #ffe08a; }
+.stake span { font-size: 12px; opacity: .75; color: #f4e8d4; }
+.stake:disabled { opacity: .35; }
+.money-banner { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px; background: linear-gradient(90deg, rgba(214,168,74,.25), rgba(214,168,74,.05)); border: 1px solid rgba(214,168,74,.5); }
+.money-banner b { color: #ffe08a; }
+.score.pot { border-color: #d6a84a !important; color: #ffe08a; }
+.pname.fr { padding: 0 5px; border-radius: 6px; border: 2px solid; }
+.pname.frame_bronze { border-color: #c47a3a; }
+.pname.frame_silver { border-color: #d8dde2; }
+.pname.frame_gold { border-color: #f2c14e; box-shadow: 0 0 6px rgba(242,193,78,.5); }
+.pname.frame_fire { border-color: #ff6a1f; box-shadow: 0 0 8px rgba(255,106,31,.6); }
+.pname.frame_diamond { border-color: #7fe7ff; box-shadow: 0 0 8px rgba(127,231,255,.7); }
+.ptitle { margin-left: 5px; font-size: 10px; color: #f2c14e; font-weight: 700; }
+/* gekaufte Stein-Sets auf der eigenen Istaka */
+.istaka[data-skin='tiles_ebony'] .tile { box-shadow: 0 3px 0 #2a1a10, 0 4px 6px rgba(0,0,0,.45); border-bottom: 3px solid #3a2416; }
+.istaka[data-skin='tiles_marble'] .tile { background: linear-gradient(135deg, #fbfaf7, #e4e2dd 45%, #fbfaf7); box-shadow: 0 3px 0 #b9b7b2, 0 4px 6px rgba(0,0,0,.35); }
+.istaka[data-skin='tiles_gold'] .tile { box-shadow: 0 3px 0 #b8862a, 0 0 0 2px #e0b04a, 0 4px 8px rgba(0,0,0,.4); }
+.istaka[data-skin='tiles_ruby'] .tile { box-shadow: 0 3px 0 #8c0f27, 0 0 0 2px #a3122e, 0 4px 8px rgba(0,0,0,.4); }
+
+/* ---------------- Tutorial */
+.tut { position: fixed; inset: 0; z-index: 200; }
+.tut-shade { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
+.tut-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.62), 0 0 0 3px #f2c14e, 0 0 18px 4px rgba(242,193,78,.6); transition: all .25s ease; pointer-events: none; }
+.tut-card { position: absolute; padding: 14px 16px; border-radius: 14px; background: #2a1b10; border: 1px solid #d6a84a; color: #f4e8d4; box-shadow: 0 10px 30px rgba(0,0,0,.6); transition: left .25s, top .25s; }
+.tut-card h3 { margin: 2px 0 6px; color: #ffe08a; font-size: 17px; }
+.tut-card p { margin: 0 0 12px; line-height: 1.45; font-size: 14px; }
+.tut-step { font-size: 11px; opacity: .6; }
+.tut-btns { display: flex; gap: 8px; justify-content: flex-end; }
+body.phone .tut-card { padding: 10px 12px; }
+body.phone .tut-card h3 { font-size: 15px; }
+body.phone .tut-card p { font-size: 12.5px; margin-bottom: 8px; }

@@ -60,7 +60,32 @@ export const accounts = {
   myExclusives: (token: string) => rpc<{ model: string; key: string }[]>('okey_my_exclusives', { p_token: token }),
   /** welche Figuren-IDs überhaupt exklusiv sind */
   exclusiveModels: () => rpc<string[]>('okey_exclusive_models', {}),
+  // ---------------- Spielgeld (Level, Shop)
+  wallet: (token: string) => rpc<Wallet>('okey_wallet', { p_token: token }),
+  shopList: () => rpc<ShopItem[]>('okey_shop_list', {}),
+  buy: (token: string, item: string) => rpc<Wallet>('okey_buy', { p_token: token, p_item: item }),
+  equip: (token: string, kind: string, item: string | null) => rpc<Wallet>('okey_equip', { p_token: token, p_kind: kind, p_item: item }),
+  daily: (token: string) => rpc<Wallet & { bonus: number }>('okey_daily', { p_token: token }),
+  /** nur der Spielserver: Geld/XP buchen (verlangt das Server-Geheimnis) */
+  money: (secret: string, userId: string, delta: number, xp: number) =>
+    rpc<Wallet & { levelUps: { level: number; reward: number }[] }>('okey_money', { p_secret: secret, p_user: userId, p_delta: delta, p_xp: xp }),
+  serverRegister: (hash: string) => rpc<boolean>('okey_server_register', { p_hash: hash }),
 };
+export interface Wallet {
+  coins: number;
+  xp: number;
+  level: number;
+  need: number;
+  owned: string[];
+  equipped: Record<string, string>;
+  bonusReady: boolean;
+}
+export interface ShopItem {
+  item: string;
+  kind: string;
+  price: number;
+  minLevel: number;
+}
 export type StatsMap = Record<string, { wins: number; losses: number; streak?: number; best?: number }>;
 export interface LeaderRow {
   username: string;
@@ -91,6 +116,32 @@ function session(id: string) {
   return { token: t, user: { id: u.id, username: u.username, avatar: u.avatar } };
 }
 const mStats = new Map<string, StatsMap>();
+const mWallets = new Map<string, { coins: number; xp: number; level: number; owned: string[]; equipped: Record<string, string>; lastBonus: number }>();
+function mWallet(id: string) {
+  let w = mWallets.get(id);
+  if (!w) mWallets.set(id, (w = { coins: Number(process.env.OKEY_TEST_COINS ?? 5000), xp: 0, level: 1, owned: [], equipped: {}, lastBonus: 0 }));
+  return w;
+}
+const mWalletJson = (w: ReturnType<typeof mWallet>): Wallet => ({
+  coins: w.coins,
+  xp: w.xp,
+  level: w.level,
+  need: 100 * w.level,
+  owned: [...w.owned],
+  equipped: { ...w.equipped },
+  bonusReady: !w.lastBonus || Date.now() - w.lastBonus > 20 * 3600e3,
+});
+const M_SHOP: ShopItem[] = (
+  [
+    ['tiles_ebony', 'tiles', 10000, 1], ['tiles_marble', 'tiles', 15000, 1], ['tiles_gold', 'tiles', 25000, 3], ['tiles_ruby', 'tiles', 40000, 5],
+    ['felt_blue', 'felt', 5000, 1], ['felt_red', 'felt', 8000, 1], ['felt_purple', 'felt', 12000, 2], ['felt_black', 'felt', 20000, 4],
+    ['tavla_walnut', 'tavla', 8000, 1], ['tavla_marble', 'tavla', 15000, 2],
+    ['fx_slam', 'fx', 10000, 1], ['fx_sparks', 'fx', 20000, 2], ['fx_fire', 'fx', 35000, 4], ['fx_gold', 'fx', 60000, 6],
+    ['lvl_cirak', 'title', 0, 3], ['lvl_usta', 'title', 0, 10], ['lvl_efsane', 'title', 0, 25],
+    ['title_abi', 'title', 15000, 1], ['title_sultan', 'title', 100000, 5], ['title_aga', 'title', 250000, 8], ['title_kral', 'title', 500000, 12],
+    ['frame_bronze', 'frame', 5000, 1], ['frame_silver', 'frame', 15000, 2], ['frame_gold', 'frame', 40000, 4], ['frame_fire', 'frame', 75000, 6], ['frame_diamond', 'frame', 120000, 8],
+  ] as const
+).map(([item, kind, price, minLevel]) => ({ item, kind, price, minLevel }));
 function mock(fn: string, a: Record<string, any>): unknown {
   switch (fn) {
     case 'okey_record_result': {
@@ -108,6 +159,57 @@ function mock(fn: string, a: Record<string, any>): unknown {
       if (u.username === 'Köfteekmek' && process.env.OKEY_TEST_EXCL_KEY2) return [{ model: 'kofte', key: process.env.OKEY_TEST_EXCL_KEY2 }];
       if (u.username === '38muttalip38' && process.env.OKEY_TEST_EXCL_KEY3) return [{ model: 'freakgamer', key: process.env.OKEY_TEST_EXCL_KEY3 }];
       return u.username === 'Efe' && process.env.OKEY_TEST_EXCL_KEY ? [{ model: 'efe', key: process.env.OKEY_TEST_EXCL_KEY }] : [];
+    }
+    case 'okey_wallet':
+      return mWalletJson(mWallet(uid(a.p_token)));
+    case 'okey_shop_list':
+      return M_SHOP;
+    case 'okey_buy': {
+      const w = mWallet(uid(a.p_token));
+      const it = M_SHOP.find((x) => x.item === a.p_item);
+      if (!it) throw new AccountError('unknownItem');
+      if (w.owned.includes(it.item)) throw new AccountError('alreadyOwned');
+      if (w.level < it.minLevel) throw new AccountError('needLevel');
+      if (!it.price) throw new AccountError('levelOnly');
+      if (w.coins < it.price) throw new AccountError('notEnoughCoins');
+      w.coins -= it.price;
+      w.owned.push(it.item);
+      return mWalletJson(w);
+    }
+    case 'okey_equip': {
+      const w = mWallet(uid(a.p_token));
+      if (!a.p_item) delete w.equipped[a.p_kind];
+      else {
+        const it = M_SHOP.find((x) => x.item === a.p_item && x.kind === a.p_kind);
+        if (!it) throw new AccountError('unknownItem');
+        if (!w.owned.includes(it.item) && !(it.price === 0 && w.level >= it.minLevel)) throw new AccountError('locked');
+        w.equipped[a.p_kind] = it.item;
+      }
+      return mWalletJson(w);
+    }
+    case 'okey_daily': {
+      const w = mWallet(uid(a.p_token));
+      if (w.lastBonus && Date.now() - w.lastBonus < 20 * 3600e3) throw new AccountError('bonusTaken');
+      const bonus = 1000 + 100 * w.level;
+      w.coins += bonus;
+      w.lastBonus = Date.now();
+      return { ...mWalletJson(w), bonus };
+    }
+    case 'okey_server_register':
+      return true;
+    case 'okey_money': {
+      const w = mWallet(String(a.p_user));
+      if (w.coins + a.p_delta < 0) throw new AccountError('notEnoughCoins');
+      w.coins += a.p_delta;
+      w.xp += Math.max(0, a.p_xp);
+      const levelUps: { level: number; reward: number }[] = [];
+      while (w.xp >= 100 * w.level) {
+        w.xp -= 100 * w.level;
+        w.level++;
+        w.coins += 500 * w.level;
+        levelUps.push({ level: w.level, reward: 500 * w.level });
+      }
+      return { ...mWalletJson(w), levelUps };
     }
     case 'okey_exclusive_models':
       return ['efe', 'kofte', 'freakgamer'];

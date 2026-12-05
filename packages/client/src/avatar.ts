@@ -482,26 +482,73 @@ function scarfTexture(kind: string, col: string): THREE.Texture {
 
 // ------------------------------------------------------------------ Hilfen
 
+/** Rahmenfarben (gekauft) */
+export const FRAME_COLORS: Record<string, string[]> = {
+  frame_bronze: ['#8a5326', '#d08a4f'],
+  frame_silver: ['#8d959c', '#eef2f5'],
+  frame_gold: ['#a87412', '#ffe08a'],
+  frame_fire: ['#ff3d00', '#ffd23a'],
+  frame_diamond: ['#39c6ff', '#e8fbff'],
+};
+function drawName(c: HTMLCanvasElement, name: string, look?: { level?: number; title?: string | null; frame?: string | null; titleText?: string } | null) {
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, c.width, c.height);
+  g.font = 'bold 56px Inter, sans-serif';
+  const label = look?.level ? `${name}` : name;
+  const lvW = look?.level ? 78 : 0;
+  const w = Math.min(500, g.measureText(label).width + 50 + lvW);
+  const x0 = (512 - w) / 2;
+  const y0 = 58;
+  g.fillStyle = 'rgba(20,12,8,0.72)';
+  g.beginPath();
+  g.roundRect(x0, y0, w, 84, 40);
+  g.fill();
+  const fr = look?.frame ? FRAME_COLORS[look.frame] : null;
+  if (fr) {
+    const gr = g.createLinearGradient(x0, y0, x0 + w, y0 + 84);
+    gr.addColorStop(0, fr[0]);
+    gr.addColorStop(0.5, fr[1]);
+    gr.addColorStop(1, fr[0]);
+    g.strokeStyle = gr;
+    g.lineWidth = 9;
+    g.beginPath();
+    g.roundRect(x0 + 4, y0 + 4, w - 8, 76, 36);
+    g.stroke();
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (look?.level) {
+    g.fillStyle = '#d6a84a';
+    g.beginPath();
+    g.arc(x0 + 46, y0 + 42, 26, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#2a1a0e';
+    g.font = 'bold 30px Inter, sans-serif';
+    g.fillText(String(look.level), x0 + 46, y0 + 43);
+    g.font = 'bold 56px Inter, sans-serif';
+  }
+  g.fillStyle = '#ffe9c4';
+  g.fillText(label, 256 + lvW / 2, y0 + 44);
+  if (look?.titleText) {
+    g.font = 'bold 38px Inter, sans-serif';
+    g.fillStyle = fr ? fr[1] : '#f2c14e';
+    g.strokeStyle = 'rgba(0,0,0,0.7)';
+    g.lineWidth = 6;
+    g.strokeText('« ' + look.titleText + ' »', 256, 28);
+    g.fillText('« ' + look.titleText + ' »', 256, 28);
+  }
+}
 function nameSprite(name: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 512;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.font = 'bold 56px Inter, sans-serif';
-  const w = Math.min(500, g.measureText(name).width + 50);
-  g.fillStyle = 'rgba(20,12,8,0.72)';
-  g.beginPath();
-  g.roundRect((512 - w) / 2, 22, w, 84, 40);
-  g.fill();
-  g.fillStyle = '#ffe9c4';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(name, 256, 66);
+  c.height = 160;
+  drawName(c, name);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  s.scale.set(0.7, 0.175, 1);
+  s.scale.set(0.7, 0.21875, 1);
   s.renderOrder = 10;
+  s.userData.canvas = c;
   return s;
 }
 
@@ -1354,6 +1401,17 @@ export class Avatar3D {
     this.lookYaw = Math.max(-0.9, Math.min(0.9, yaw));
   }
 
+  private lookKey = '';
+  /** Level, Titel und Rahmen am Namensschild */
+  setLook(name: string, look: { level?: number; title?: string | null; frame?: string | null; titleText?: string } | null | undefined) {
+    const key = name + JSON.stringify(look ?? null);
+    if (key === this.lookKey) return;
+    this.lookKey = key;
+    const c = this.name.userData.canvas as HTMLCanvasElement | undefined;
+    if (!c) return;
+    drawName(c, name, look);
+    (this.name.material as THREE.SpriteMaterial).map!.needsUpdate = true;
+  }
   setNameVisible(v: boolean) {
     this.name.visible = v;
   }

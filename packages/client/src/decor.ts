@@ -287,9 +287,9 @@ export function signText(text: string, color = '#ffd27a', bg = '#5a1d14') {
   });
 }
 
-export function feltTexture() {
+export function feltTexture(color = '#1f5a3a') {
   return canvasTex(256, 256, (g) => {
-    g.fillStyle = '#1f5a3a';
+    g.fillStyle = color;
     g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 3000; i++) {
       g.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';

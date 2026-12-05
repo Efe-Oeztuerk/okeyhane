@@ -1,6 +1,9 @@
 // Okeyhane Client: Menü, Kahvehane, Tisch-UI
 
 import { excl } from './realbody.ts';
+import { initEconomy, wallet, walletBar, openShop, openMoneyTable, shopError, ORDER_PRICE, nameBadge, onWallet, STAKES } from './economy.ts';
+import { coins } from './shopData.ts';
+import { maybeTour, runTour, resetTours } from './tutorial.ts';
 import './style.css';
 import type { Tile, OkeyIdentity } from '@okeyhane/engine';
 import type { Avatar, MediaState, PlayerInfo } from '../../server/src/protocol.ts';
@@ -164,8 +167,16 @@ on('auth', (m) => {
   excl.owns = new Set(m.owns ?? []);
 });
 on('loggedOut', () => (excl.owns = new Set()));
+let pendingStake = 0;
 on('table', (m) => {
   if (m.table?.rules?.mode === 'pisti' || m.table?.rules?.mode === 'batak') preloadCards();
+  // gerade einen Geld-Tisch erstellt → Einsatz setzen
+  if (pendingStake && m.table && m.table.ownerId === m.you.id && !m.table.started) {
+    send({ type: 'setRules', rules: { ...m.table.rules, stake: pendingStake } });
+    pendingStake = 0;
+  }
+  world.setFelt(m.table?.felt ?? null, m.table?.spot ?? 0);
+  world.setTavlaSkin(m.table?.tavlaSkin ?? null);
   rejoining = false;
   const prevStarted = table?.started;
   // Handy: neuer Tisch → alle Menüs zu (auch „Schick deinen Freunden diesen Code“)
@@ -260,6 +271,7 @@ on('state', (m) => {
     lastHandNo = v.handNo;
   }
   if (you.seat !== null || you.watching !== null) istaka.setHand(v.myHand, okey);
+  istaka.el.dataset.skin = (you.seat !== null ? (table?.seats[you.seat] as any)?.look?.tiles : '') ?? '';
   const visual: GameVisual = {
     mySeat: you.seat,
     viewSeat: you.watching ?? 0,
@@ -273,6 +285,7 @@ on('state', (m) => {
     revealed: v.revealedHands,
     finisher: v.phase === 'handOver' || v.gameOver ? m.lastResult?.finisher ?? null : null,
     leftOf: v.leftOf,
+    skins: (table?.seats ?? []).map((p: any) => p?.look?.tiles ?? null),
   };
   world.setGame(visual);
   const ended = v.phase === 'handOver' || v.phase === 'gameOver';
@@ -471,6 +484,7 @@ on('sfx', (m) => {
   else if (m.kind === 'finish') {
     sfx.finish();
     world.emote(m.seat, 'slam');
+    world.finishFx(m.seat, (table?.seats[m.seat] as any)?.look?.fx);
   } else if (m.kind === 'shuffle') sfx.shuffle();
   else if (m.kind === 'indicator') {
     toast(`${nameOf(m.seat)}: ${t('showIndicator')}`, '#5a3a22');
@@ -498,6 +512,11 @@ on('music', (m) => {
   if (table) table.music = m.state;
   applyMedia();
 });
+on('potResult', (m) => {
+  if (m.draw || !table) return;
+  const names = (m.winners as number[]).map((s) => nameOf(s)).join(' & ');
+  toast((getLang() === 'de' ? `💰 ${names} gewinnt 🪙 ${coins(m.prize)}` : `💰 ${names} 🪙 ${coins(m.prize)} kazandı`) + (m.winners.length > 1 ? (getLang() === 'de' ? ' (pro Person)' : ' (kişi başı)') : ''), '#7a5a10');
+});
 on('error', (m) => {
   // Wiederverbinden zu einem inzwischen geschlossenen Tisch: still zurück ins Menü
   if (m.key === 'noTable' && rejoining) {
@@ -512,6 +531,7 @@ on('error', (m) => {
   const de = getLang() === 'de';
   if (m.key === 'noTable') return toast(de ? 'Tisch nicht gefunden' : 'Masa bulunamadı');
   if (m.key === 'orderWait') return orderWaitToast(m.secs ?? 30);
+  if (shopError(m.key)) return;
   if (m.text === 'Erst richtig umstellen') return toast(de ? '✋ Erst das Brett richtig umstellen (Perler mit Lücke trennen)' : '✋ Önce istakayı doğru diz (perler arası boşluk)', '#7a4a1a');
   toast(m.text ? (de ? m.text : errTr(m.text)) : de ? 'Fehler' : 'Hata');
 });
@@ -826,7 +846,7 @@ function showMenu() {
         'div',
         { class: 'col' },
         previewBox,
-        h('button', { class: 'ghost', onclick: () => openEditor({ ...profile, name: nameInput.value || profile.name }, (p) => ((profile = p), saveProfile(p), hello(), showMenu())) }, '✏️ ' + t('editChar')),
+        h('button', { class: 'ghost m-edit', onclick: () => openEditor({ ...profile, name: nameInput.value || profile.name }, (p) => ((profile = p), saveProfile(p), hello(), showMenu())) }, '✏️ ' + t('editChar')),
       ),
       h(
         'div',
@@ -846,7 +866,25 @@ function showMenu() {
               nameInput,
               h('button', { class: 'small', onclick: () => openAuth() }, '👤 ' + (getLang() === 'de' ? 'Anmelden' : 'Giriş yap')),
             ),
-        h('button', { class: 'primary big', onclick: () => go({ type: 'createTable', isPublic: false }) }, '🀄 ' + t('createTable')),
+        h('div', { class: 'walletslot' }, wallet ? walletBar() : null),
+        h(
+          'div',
+          { class: 'm-create' },
+          h('button', { class: 'primary big', onclick: () => go({ type: 'createTable', isPublic: false }) }, '🀄 ' + t('createTable')),
+          h(
+            'button',
+            {
+              class: 'big money',
+              title: getLang() === 'de' ? 'Okey um Spielgeld' : 'Oyun parasıyla okey',
+              onclick: () =>
+                openMoneyTable((stake) => {
+                  pendingStake = stake;
+                  go({ type: 'createTable', isPublic: true, mode: 'standard' });
+                }),
+            },
+            '💰 ' + (getLang() === 'de' ? 'Geld-Tisch' : 'Paralı masa'),
+          ),
+        ),
         h(
           'div',
           { class: 'm-join' },
@@ -862,11 +900,12 @@ function showMenu() {
           h('button', { class: 'ghost', onclick: () => openStats() }, '📊 ' + t('stats')),
           h('button', { class: 'ghost', onclick: () => openSettings() }, '⚙️ ' + t('settings')),
         ),
-        h('div', { class: 'm-foot' }, h('span', { id: 'install-slot', style: { display: 'contents' } }, installButton()), h('button', { class: 'ghost small', onclick: () => openCredits() }, '© Credits')),
+        h('div', { class: 'm-foot' }, h('span', { id: 'install-slot', style: { display: 'contents' } }, installButton()), h('button', { class: 'ghost small', onclick: () => runTour('menu') }, '📖 Tutorial'), h('button', { class: 'ghost small', onclick: () => openCredits() }, '© Credits')),
       ),
     ),
   );
   ui.append(menu);
+  maybeTour('menu', 1200);
   if (!profile.name) setTimeout(() => nameInput.focus(), 50);
   const pv = World.preview(previewBox, profile.avatar, profile.name || '...');
   nameInput.addEventListener('input', () => pv.update(profile.avatar, nameInput.value || '...'));
@@ -1165,6 +1204,18 @@ function openSettings() {
             ),
           )
         : null,
+      h(
+        'button',
+        {
+          class: 'small',
+          onclick: () => {
+            resetTours();
+            settingsM.remove();
+            runTour(inCafe ? (st && table?.started ? 'game' : 'cafe') : 'menu');
+          },
+        },
+        '📖 ' + (de ? 'Tutorial nochmal ansehen' : 'Rehberi tekrar göster'),
+      ),
       TAB('screen', de ? '📱 Bildschirm' : '📱 Ekran'),
       range('fovTable', getLang() === 'de' ? 'Sichtfeld am Tisch' : 'Masada görüş açısı', 50, 90, '°'),
       range('camTilt', getLang() === 'de' ? 'Blick am Tisch heben (Gesichter)' : 'Masada bakışı kaldır (yüzler)', 0, 25, '', () => world.seated !== null && world.sitAt(world.seated)),
@@ -1697,6 +1748,9 @@ function slot(name: string, cls: string) {
 
 function renderAll() {
   if (!inCafe || !table) return;
+  // Tutorial: beim ersten Mal am Tisch / im ersten Okey-Spiel
+  if (!table.started) maybeTour('cafe', 2500);
+  else if (isOkeyMode(table.rules.mode) && you.seat !== null && st?.view?.myHand) maybeTour('game', 2500);
   renderLeft();
   renderRight();
   renderChat();
@@ -1810,7 +1864,14 @@ function renderLeft() {
       h(
         'div',
         { class: 'p' },
-        h('span', {}, voiceDot(p.id, isMe), `${(table!.rules.mode === 'pisti' && table!.rules.pistiPlayers === 2 ? s === 0 : s % 2 === 0) ? '🔵' : '🔴'} ${p.name}${p.bot ? ' 🤖' : ''}${p.id === table!.ownerId ? ' 👑' : ''}${isMe ? (getLang() === 'de' ? ' (du)' : ' (sen)') : ''}`),
+        h(
+          'span',
+          {},
+          voiceDot(p.id, isMe),
+          `${(table!.rules.mode === 'pisti' && table!.rules.pistiPlayers === 2 ? s === 0 : s % 2 === 0) ? '🔵' : '🔴'} `,
+          nameBadge((p as any).look, p.name),
+          `${p.bot ? ' 🤖' : ''}${p.id === table!.ownerId ? ' 👑' : ''}${(table as any).abi === s ? ' ☕ Abi' : ''}${isMe ? (getLang() === 'de' ? ' (du)' : ' (sen)') : ''}`,
+        ),
         h(
           'span',
           { class: 'row', style: { gap: '4px' } },
@@ -1907,6 +1968,7 @@ function renderRight() {
       L('🎙️', voice.micOn ? t('voiceOn') : t('voiceOff')),
     ),
     table!.started ? h('button', { class: 'small', title: t('sheet'), onclick: () => ((sheetOpen = !sheetOpen), renderAll()) }, L('📝', t('sheet'))) : null,
+    wallet ? h('button', { class: 'small', title: 'Shop', onclick: () => openShop() }, L('🛒', '🛒 Shop')) : null,
     // am PC gibt es keine Touch-Knöpfe rechts → Chat, Çaycı, Emotes hier
     !touch ? h('button', { class: 'small', title: 'Chat (Enter)', onclick: () => setChatOpen(!els.chat?.classList.contains('open')) }, '💬') : null,
     !touch && you.seat !== null ? h('button', { class: 'small', title: de ? 'Ahmet rufen (K)' : 'Ahmet (K)', onclick: () => openCayci() }, '☕') : null,
@@ -2153,12 +2215,16 @@ function openCayci() {
       // bis zu 3 Sachen für sich selbst ankreuzen, dann bestellen
       const pick: OrderItem[] = [];
       const de = getLang() === 'de';
+      const money = (table?.rules.stake ?? 0) > 0;
+      const cost = () => pick.reduce((x, i) => x + (ORDER_PRICE[i] ?? 50), 0);
+      const players = () => (table?.seats ?? []).filter(Boolean).length;
+      const price = (i: OrderItem) => (money ? ` · 🪙${ORDER_PRICE[i] ?? 50}` : '');
       return [
         ...ORDER_ITEMS.map((i) => ({
-          label: orderLabel(i),
+          label: orderLabel(i) + price(i),
           keep: true,
           on: () => pick.includes(i),
-          dyn: () => (pick.includes(i) ? '✅ ' : '') + orderLabel(i),
+          dyn: () => (pick.includes(i) ? '✅ ' : '') + orderLabel(i) + price(i),
           fn: () => {
             const k = pick.indexOf(i);
             if (k >= 0) pick.splice(k, 1);
@@ -2169,7 +2235,10 @@ function openCayci() {
         {
           label: '',
           keep: true,
-          dyn: () => (pick.length ? `🛎️ ${de ? 'Bestellen' : 'Sipariş ver'} (${pick.length}/3)` : `🛎️ ${de ? 'Bis zu 3 Sachen ankreuzen' : 'En fazla 3 şey seç'}`),
+          dyn: () =>
+            pick.length
+              ? `🛎️ ${de ? 'Bestellen' : 'Sipariş ver'} (${pick.length}/3)` + (money ? ` · 🪙 ${coins(cost())}` : '')
+              : `🛎️ ${de ? 'Bis zu 3 Sachen ankreuzen' : 'En fazla 3 şey seç'}`,
           fn: () => {
             if (!pick.length) return;
             lastOrderAt = Date.now();
@@ -2177,6 +2246,22 @@ function openCayci() {
             closeMenu();
           },
         },
+        // Geld-Tisch: dem ganzen Tisch ausgeben → ☕ Abi
+        ...(money
+          ? [
+              {
+                label: '',
+                keep: true,
+                dyn: () => (pick.length ? `🫖 ${de ? 'Ganzem Tisch ausgeben' : 'Masaya ısmarla'} · 🪙 ${coins(cost() * players())} → ☕ Abi` : `🫖 ${de ? 'Ganzem Tisch ausgeben (☕ Abi)' : 'Masaya ısmarla (☕ Abi)'}`),
+                fn: () => {
+                  if (!pick.length) return toast(de ? 'Erst etwas ankreuzen' : 'Önce bir şey seç');
+                  lastOrderAt = Date.now();
+                  send({ type: 'order', items: [...pick], treat: true });
+                  closeMenu();
+                },
+              },
+            ]
+          : []),
       ];
     })(),
   );
@@ -2205,6 +2290,19 @@ function renderLobby() {
   const r = table!.rules;
   el.innerHTML = '';
   appendAll(el, h('h2', {}, '🀄 ' + t('rules')), isOwner ? null : h('div', { class: 'muted', style: { marginBottom: '8px' } }, t('onlyOwner')));
+  if (r.stake > 0) {
+    const n = okeySeatsC(r).length;
+    el.append(
+      h(
+        'div',
+        { class: 'money-banner' },
+        h('b', {}, '💰 ' + (getLang() === 'de' ? 'Geld-Tisch' : 'Paralı masa')),
+        h('span', {}, (getLang() === 'de' ? 'Einsatz ' : 'Bahis ') + '🪙 ' + coins(r.stake)),
+        h('span', {}, (getLang() === 'de' ? 'Pott bis ' : 'Pot ') + '🪙 ' + coins(r.stake * n)),
+        h('span', { class: 'muted' }, getLang() === 'de' ? 'nur mit Account · Gewinner nimmt alles (−5 %) · Bots zahlen nichts ein' : 'sadece hesapla · kazanan alır (−%5) · botlar para koymaz'),
+      ),
+    );
+  }
   // Plätze
   const seats = h('div', { class: 'seats' });
   const pistiDuo = (r.mode === 'pisti' && r.pistiPlayers === 2) || r.mode === 'tavla';
@@ -2224,7 +2322,7 @@ function renderLobby() {
           'div',
           { class: 'seat' },
           h('div', { class: 'muted' }, ['①', '②', '③', '④'][okSeats.indexOf(s)]),
-          h('b', {}, p ? p.name + (p.bot ? ' 🤖' : '') : t('empty')),
+          h('b', {}, p ? [nameBadge((p as any).look, p.name), p.bot ? ' 🤖' : ''] : t('empty')),
           !p && you.seat !== null ? h('button', { class: 'small ghost', onclick: () => send({ type: 'sit', seat: s }) }, t('sitHere')) : null,
           !p && isOwner && r.allowBots ? h('button', { class: 'small', onclick: () => send({ type: 'addBot', seat: s }) }, '🤖 ' + t('addBot')) : null,
           p?.bot && isOwner ? h('button', { class: 'small ghost', onclick: () => send({ type: 'removeBot', seat: s }) }, t('removeBot')) : null,
@@ -2242,7 +2340,7 @@ function renderLobby() {
           'div',
           { class: 'seat' },
           h('div', { class: 'muted' }, ['①', '②', '③', '④'][s]),
-          h('b', {}, p ? p.name + (p.bot ? ' 🤖' : '') : t('empty')),
+          h('b', {}, p ? [nameBadge((p as any).look, p.name), p.bot ? ' 🤖' : ''] : t('empty')),
           !p && you.seat !== null ? h('button', { class: 'small ghost', onclick: () => send({ type: 'sit', seat: s }) }, t('sitHere')) : null,
           !p && isOwner && r.allowBots ? h('button', { class: 'small', onclick: () => send({ type: 'addBot', seat: s }) }, '🤖 ' + t('addBot')) : null,
           p?.bot && isOwner ? h('button', { class: 'small ghost', onclick: () => send({ type: 'removeBot', seat: s }) }, t('removeBot')) : null,
@@ -2259,7 +2357,7 @@ function renderLobby() {
         'div',
         { class: 'seat ' + ((pistiDuo ? s === 0 : s % 2 === 0) ? 'teamA' : 'teamB') },
         h('div', { class: 'muted' }, pistiDuo ? (s === 0 ? '①' : '②') : s % 2 === 0 ? t('teamA') : t('teamB')),
-        h('b', {}, p ? p.name + (p.bot ? ' 🤖' : '') : t('empty')),
+        h('b', {}, p ? [nameBadge((p as any).look, p.name), p.bot ? ' 🤖' : ''] : t('empty')),
         !p && you.seat !== null ? h('button', { class: 'small ghost', onclick: () => send({ type: 'sit', seat: s }) }, t('sitHere')) : null,
         !p && isOwner && r.allowBots ? h('button', { class: 'small', onclick: () => send({ type: 'addBot', seat: s }) }, '🤖 ' + t('addBot')) : null,
         p?.bot && isOwner ? h('button', { class: 'small ghost', onclick: () => send({ type: 'removeBot', seat: s }) }, t('removeBot')) : null,
@@ -2473,6 +2571,24 @@ function renderLobby() {
             ),
           )
         : h('span', { class: 'muted' }, de ? 'Jeder spielt für sich' : 'Herkes kendine'),
+      h(
+        'label',
+        {},
+        '💰 ' + (de ? 'Einsatz' : 'Bahis'),
+        h(
+          'select',
+          {
+            disabled: dis,
+            onchange: (e: Event) => {
+              const v2 = Number((e.target as HTMLSelectElement).value);
+              if (v2 > 0 && !wallet) return toast(de ? 'Geld-Tische nur mit Account' : 'Paralı masa için hesap gerekli'), renderAll();
+              set({ stake: v2 });
+            },
+          },
+          h('option', { value: 0, selected: !r.stake }, de ? 'Ohne Geld (normal)' : 'Parasız (normal)'),
+          STAKES.map((x) => h('option', { value: x, selected: r.stake === x, disabled: !!wallet && wallet.coins < x }, '🪙 ' + coins(x))),
+        ),
+      ),
     );
   }
   if (r.mode === 'standard') rules.append(chk('colorful', t('colorful')), num('startPoints', t('startPoints'), 2, 100));
@@ -2607,6 +2723,7 @@ function renderGame() {
           .slice(Math.ceil(v.seats.length / 2))
           .map((s) => h('div', { class: 'score solo' + (you.seat === s ? ' mine' : '') }, h('div', { class: 'muted' }, (nameOf(s) ?? '?').split(' ')[0]), String(v.teamScores[s])))
       : [h('div', { class: 'score' + (mine === 1 ? ' mine' : '') }, h('div', { class: 'muted' }, teamName(1)), String(v.teamScores[1]))]),
+    ...(table!.rules.stake > 0 ? [h('div', { class: 'score pot', title: getLang() === 'de' ? 'Pott' : 'Pot' }, h('div', { class: 'muted' }, '💰 Pot'), coins((table as any).pot || table!.rules.stake))] : []),
     topToggle,
   );
 
@@ -3796,6 +3913,13 @@ function sendEmote(k: string) {
   addEventListener('orientationchange', () => setTimeout(sync, 200));
   sync();
 }
+initEconomy({ modal });
+onWallet(() => {
+  if (!inCafe && document.querySelector('.menu')) {
+    const bar = document.querySelector('.menu .walletslot');
+    if (bar && !bar.firstChild && wallet) bar.append(walletBar());
+  }
+});
 (window as any).__okey = { world, send, istaka, bgm, get state() { return st; }, get table() { return table; } };
 
 // Sicherheitsnetz: zurück in der App → hängengebliebene, schwebende Steine/Karten entfernen
