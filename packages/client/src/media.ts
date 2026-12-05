@@ -88,6 +88,26 @@ export class MediaPlayer {
     this.mount = document.createElement('div');
     this.mount.className = 'yt-mount';
     host.append(this.mount);
+    // App im Hintergrund → Fernseher/Tisch-Musik anhalten, beim Zurückkommen wieder synchronisieren
+    const vis = () => {
+      if (document.visibilityState === 'hidden') this.pauseNow();
+      else this.tick(), this.audioSync();
+    };
+    document.addEventListener('visibilitychange', vis);
+    addEventListener('pagehide', vis);
+    addEventListener('pageshow', vis);
+  }
+  private pauseNow() {
+    try {
+      this.yt?.pauseVideo();
+    } catch {}
+    try {
+      this.tw?.pause();
+    } catch {}
+    this.audio?.pause();
+  }
+  private audioSync() {
+    if (this.audio && this.state?.playing && this.audio.src) this.audio.play().catch(() => {});
   }
 
   private targetPos(st: MediaState) {
@@ -160,7 +180,7 @@ export class MediaPlayer {
         this.audio.crossOrigin = 'anonymous';
       }
       this.audio.volume = this.volume(st) / 100;
-      if (st!.playing) this.audio.play().catch(() => {});
+      if (st!.playing && document.visibilityState !== 'hidden') this.audio.play().catch(() => {});
       else this.audio.pause();
     }
   }
@@ -174,7 +194,7 @@ export class MediaPlayer {
       const have = this.yt.getCurrentTime?.() ?? 0;
       const live = this.yt.getDuration?.() === 0;
       if (!live && Math.abs(want - have) > 2.5) this.yt.seekTo(want, true);
-      if (st.playing) this.yt.playVideo();
+      if (st.playing && document.visibilityState !== 'hidden') this.yt.playVideo();
       else this.yt.pauseVideo();
     } catch {}
   }
@@ -186,8 +206,9 @@ export class MediaPlayer {
       const v = this.volume(st) / 100;
       this.tw.setMuted(v <= 0.001);
       this.tw.setVolume(v);
-      if (st.playing && this.tw.isPaused?.()) this.tw.play();
-      else if (!st.playing && !this.tw.isPaused?.()) this.tw.pause();
+      const want = st.playing && document.visibilityState !== 'hidden';
+      if (want && this.tw.isPaused?.()) this.tw.play();
+      else if (!want && !this.tw.isPaused?.()) this.tw.pause();
     } catch {}
   }
 

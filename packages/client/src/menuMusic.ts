@@ -26,6 +26,11 @@ export const STATIONS: Station[] = [
   { id: 'pop', name: '🎤 Türkçe Pop', youtubeList: 'PLDIoUOhQQPlVr3qepMVRsDe4T8vNQsvno' },
 ];
 
+/** Seite nicht sichtbar (App im Hintergrund, Handy gesperrt) */
+export function appHidden() {
+  return document.visibilityState === 'hidden';
+}
+
 // ------------------------------------------------------------------ Lokale Titel mit Überblendung
 
 class TrackPlayer {
@@ -70,6 +75,12 @@ class TrackPlayer {
       e.removeAttribute('src');
       e.load();
     });
+  }
+  /** sofort still (App im Hintergrund) */
+  hush() {
+    this.target = 0;
+    this.level = 0;
+    this.a.forEach((e) => e.pause());
   }
   tick(dt: number) {
     this.level += Math.sign(this.target - this.level) * Math.min(Math.abs(this.target - this.level), dt * 0.6);
@@ -170,6 +181,13 @@ class YtListPlayer {
     this.list = '';
     this.host.innerHTML = '';
   }
+  hush() {
+    this.target = 0;
+    this.level = 0;
+    try {
+      this.yt?.pauseVideo();
+    } catch {}
+  }
   tick(dt: number) {
     this.level += Math.sign(this.target - this.level) * Math.min(Math.abs(this.target - this.level), dt * 0.6);
     if (!this.yt) return;
@@ -209,8 +227,23 @@ class MusicDirector {
     addEventListener('pointerdown', kick);
     addEventListener('keydown', kick);
     onSettings(() => this.update());
+    // App weggewischt / Handy gesperrt / anderer Tab → Musik sofort aus, beim Zurückkommen wieder an
+    const vis = () => {
+      if (appHidden()) {
+        this.menu.hush();
+        this.radioTracks.hush();
+        this.radioYt.hush();
+      }
+      this.update();
+    };
+    document.addEventListener('visibilitychange', vis);
+    addEventListener('pagehide', vis);
+    addEventListener('pageshow', vis);
+    addEventListener('blur', () => setTimeout(vis, 300));
+    addEventListener('focus', vis);
     let last = performance.now();
     setInterval(() => {
+      if (appHidden()) return;
       const now = performance.now();
       const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
@@ -265,7 +298,7 @@ class MusicDirector {
   }
 
   private update() {
-    const on = this.unlocked && !settings.musicMuted;
+    const on = this.unlocked && !settings.musicMuted && !appHidden();
     this.menu.target = on && settings.menuMusic && this.where === 'menu' ? 1 : 0;
     const st = this.station();
     const radioOn = on && this.where === 'cafe' && !this.busy && !!st;

@@ -35,6 +35,8 @@ for (const ev of ['pointerdown', 'touchend', 'keydown'] as const)
     src.start(0);
   }, { passive: true, capture: true });
 document.addEventListener('visibilitychange', () => {
+  // im Hintergrund Ton-Engine schlafen legen (gibt die Audio-Sitzung frei)
+  if (document.hidden && ctx && ctx.state === 'running') void ctx.suspend().catch(() => {});
   if (!document.hidden && ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
 });
 
