@@ -92,7 +92,7 @@ accounts
   .then((l) => l.forEach((m) => exclusive.add(m)))
   .catch(() => {});
 function unlockModel(model: string, keyHex: string) {
-  if (exclModels.has(model) || !/^[a-z0-9_]+$/.test(model)) return;
+  if (!keyHex || exclModels.has(model) || !/^[a-z0-9_]+$/.test(model)) return;
   try {
     const raw = fs.readFileSync(path.join(EXCL_DIR, model + '.bin'));
     const d = crypto.createDecipheriv('aes-256-gcm', Buffer.from(keyHex, 'hex'), raw.subarray(0, 12));
