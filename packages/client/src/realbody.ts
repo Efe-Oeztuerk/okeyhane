@@ -39,6 +39,7 @@ export const REAL_BASES: RealBase[] = [
 export const EXCLUSIVE_BASES: RealBase[] = [
   { id: 'efe', label: '⭐ Efe (exklusiv)', fem: false, kind: 'v' },
   { id: 'kofte', label: '⭐ Köfte Ekmek (exklusiv)', fem: true, kind: 'v' },
+  { id: 'freakgamer', label: '⭐ FreakGamer (exklusiv)', fem: false, kind: 'v' },
 ];
 export const excl = { dl: '', owns: new Set<string>() };
 
