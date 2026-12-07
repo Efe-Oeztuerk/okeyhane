@@ -12,6 +12,7 @@ const bi = (x: string) => {
 import { World } from './scene.ts';
 import { KITS } from './avatar.ts';
 import { REAL_BASES, REAL_HAIR, EXCLUSIVE_BASES, excl } from './realbody.ts';
+import { REAL_FACIAL, REAL_MUSTACHE, REAL_HAT, REAL_GLASSES, REAL_JEWELRY, REAL_PROP, REAL_BUILD } from './realextras.ts';
 import type { Profile } from './settings.ts';
 import { VOICES, playPreview, stopPreview } from './voices.ts';
 
@@ -34,7 +35,7 @@ const OPTIONS: Opt[] = [
 const SCARF = ['#2f4f6f', '#7a3b2e', '#5a2d6a', '#2d5a3a', '#c9a04a', '#e8e2d4', '#1a1a1a', '#b5446e'];
 const LIPS = ['#b8434e', '#9b2335', '#c2185b', '#a0522d', '#d4706f'];
 const SKINS = ['#f3d2b3', '#e8b991', '#d9a77c', '#c48a5c', '#a26e4a', '#7a4f32', '#5a3a24'];
-const HAIR = ['#1a1a1a', '#2b1d14', '#4a3020', '#7a5a3a', '#a8a8a8', '#e0e0e0', '#b5651d'];
+const HAIR = ['#1a1a1a', '#2b1d14', '#3b2a1e', '#4a3020', '#6a4a2e', '#7a5a3a', '#b08850', '#d8b878', '#8a3a1e', '#b5651d', '#6a6a6a', '#a8a8a8', '#e0e0e0'];
 const CLOTH = ['#7a3b2e', '#2f4f6f', '#2d5a3a', '#444444', '#e8e2d4', '#8e1b1b', '#d4a017', '#5a2d6a', '#1a3a8a', '#c0392b'];
 
 export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
@@ -170,24 +171,31 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
         },
       );
       if (base.kind === 'q') {
-        swatchRow('Ten · Hautton', 'realSkin', ['#f1cfb0', '#e6b896', '#d4a07a', '#b98058', '#9a6a45', '#7a4f32', '#5a3a24']);
+        swatchRow('Ten · Hautton', 'realSkin', ['#f6dcc4', '#f1cfb0', '#e6b896', '#dcab84', '#d4a07a', '#c4906a', '#b98058', '#9a6a45', '#7a4f32', '#5a3a24']);
         const hairs = base.fem ? ['long', 'buns', 'buzzedfemale', 'simpleparted', 'none'] : ['simpleparted', 'buzzed', 'long', 'none'];
         chipRow('Saç · Frisur', hairs.map((k) => [k, REAL_HAIR[k]]), p.avatar.realHair ?? hairs[0], (v) => (p.avatar.realHair = v));
-        if (!base.fem)
-          chipRow(
-            'Sakal · Bart',
-            [
-              ['0', 'Yok · Ohne'],
-              ['1', 'Sakal · Vollbart'],
-            ],
-            p.avatar.realBeard ? '1' : '0',
-            (v) => (p.avatar.realBeard = v === '1'),
-          );
         swatchRow(t('char_hairColor'), 'hairColor', HAIR);
         swatchRow(t('char_shirtColor'), 'shirtColor', CLOTH);
         swatchRow('Pantolon · Hose', 'pantsColor', ['#3a342e', '#1a1a1a', '#2f3e5c', '#5a4632', '#6b6b6b', '#e8e2d4', '#2d5a3a']);
       } else {
         opts.append(h('div', { class: 'muted', style: { fontSize: '12px' } }, bi('Bu karakterin kıyafeti sabit. · Diese Figur trägt feste Kleidung.')));
+      }
+      const xb = EXCLUSIVE_BASES.some((b) => b.id === base.id);
+      if (!xb) {
+        const rows = (o: Record<string, string>) => Object.entries(o) as [string, string][];
+        const A = p.avatar as any;
+        chipRow('Vücut · Körperbau', rows(REAL_BUILD), A.realBuild ?? 'normal', (v) => (A.realBuild = v));
+        if (!base.fem) {
+          const fac = rows(REAL_FACIAL).filter(([k]) => base.kind === 'q' || k === 'none' || k === 'goatee');
+          chipRow('Sakal · Bart', fac, A.realFacial ?? (A.realBeard ? 'full' : 'none'), (v) => ((A.realFacial = v), (A.realBeard = v === 'full')));
+          chipRow('Bıyık · Schnurrbart', rows(REAL_MUSTACHE), A.realMustache ?? 'none', (v) => (A.realMustache = v));
+        }
+        if (base.kind === 'v') swatchRow(t('char_hairColor'), 'hairColor', HAIR);
+        chipRow('Şapka · Kopfbedeckung', rows(REAL_HAT), A.realHat ?? 'none', (v) => (A.realHat = v));
+        if (A.realHat && A.realHat !== 'none' && A.realHat !== 'fes') swatchRow('Şapka rengi · Mützenfarbe', 'realHatColor', ['#4a4440', '#2f3e5c', '#1a1a1a', '#5a4632', '#f2efe6', '#7a3b2e', '#2d5a3a']);
+        chipRow('Gözlük · Brille', rows(REAL_GLASSES), A.realGlasses ?? 'none', (v) => (A.realGlasses = v));
+        chipRow('Takı · Schmuck', rows(REAL_JEWELRY), A.realJewelry ?? 'none', (v) => (A.realJewelry = v));
+        if (!base.fem) chipRow('Ağızda · Im Mund', rows(REAL_PROP), A.realProp ?? 'none', (v) => (A.realProp = v));
       }
       const sh = OPTIONS.find((o) => o.key === 'shisha')!;
       chipRow(t('char_shisha'), sh.values.map((v) => [v, sh.labels[v]]), p.avatar.shisha ?? 'classic', (v) => ((p.avatar as any).shisha = v));

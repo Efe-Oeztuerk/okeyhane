@@ -19,7 +19,13 @@ const base: Avatar = { skin: '#d9a77c', face: 'round', hair: 'short', hairColor:
 const F: Partial<Avatar> = { body: 'f', beard: 'none', mustache: 'none', eyebrows: 'thin', accessory: 'none', jewelry: 'bilezik' };
 const R = (x: Partial<Avatar>): Partial<Avatar> => ({ style: 'real', ...x });
 if (q.get('k')) excl.dl = q.get('k')!;
-const specs: Partial<Avatar>[] = q.get('x') ? [R({ realBase: q.get('x')! }), R({ realBase: 'qm', realSkin: 'light', realHair: 'simpleparted' })] : q.get('real') ? [
+const specs: Partial<Avatar>[] = q.get('acc') ? [
+  R({ realBase: 'qm', realSkin: '#d4a07a', realHair: 'simpleparted', realFacial: 'stubble', realMustache: 'pala', realHat: 'kasket', realGlasses: 'reading', realJewelry: 'both', realProp: 'cigar', shirtColor: '#e8e2d4', hairColor: '#2b1d14', realBuild: 'wide' }),
+  R({ realBase: 'qm', realSkin: '#9a6a45', realHair: 'buzzed', realFacial: 'goatee', realMustache: 'classic', realHat: 'fes', realGlasses: 'round', realJewelry: 'chain', shirtColor: '#2f4f6f', hairColor: '#1a1a1a', realBuild: 'slim' }),
+  R({ realBase: 'qf', realSkin: '#f1cfb0', realHair: 'long', realHat: 'bere', realHatColor: '#7a3b2e', realGlasses: 'sun', realJewelry: 'earrings', shirtColor: '#5a2d6a', hairColor: '#8a3a1e' }),
+  R({ realBase: 'Businessman', realMustache: 'ince', realFacial: 'goatee', realHat: 'takke', realGlasses: 'reading', realJewelry: 'watch', realProp: 'toothpick', hairColor: '#6a6a6a', realBuild: 'strong' }),
+  R({ realBase: 'qm', realSkin: '#e6b896', realHair: 'none', realFacial: 'full', realMustache: 'none', realHat: 'bere', hairColor: '#a8a8a8', realBuild: 'strong' }),
+] : q.get('x') ? [R({ realBase: q.get('x')! }), R({ realBase: 'qm', realSkin: 'light', realHair: 'simpleparted' })] : q.get('real') ? [
   R({ realBase: 'qm', realSkin: 'light', realHair: 'simpleparted', realBeard: true, shirtColor: '#e8e2d4', pantsColor: '#3a342e', hairColor: '#2b1d14' }),
   R({ realBase: 'qf', realSkin: 'dark', realHair: 'long', shirtColor: '#8e1b1b', pantsColor: '#1a1a1a', hairColor: '#1a1a1a' }),
   R({ realBase: 'qm', realSkin: '#7a4f32', realHair: 'long', realBeard: true, shirtColor: '#8e1b1b', pantsColor: '#3a342e', hairColor: '#1a1a1a' }),

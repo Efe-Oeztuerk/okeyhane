@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Avatar } from '../../server/src/protocol.ts';
+import { BUILD_SCALE, headExtras, neckExtras, wristExtras, type HeadFrame } from './realextras.ts';
 
 export interface RealBase {
   id: string;
@@ -209,7 +210,8 @@ export class RealBody {
     const box = new THREE.Box3().setFromObject(model);
     const hip = wp(B.thighL).add(wp(B.thighR)).multiplyScalar(0.5);
     const s = 0.87 / Math.max(0.1, hip.y - box.min.y);
-    wrap.scale.setScalar(s);
+    const [bx, bz] = npc ? [1, 1] : (BUILD_SCALE[a.realBuild ?? 'normal'] ?? [1, 1]);
+    wrap.scale.set(s * bx, s, s * bz);
     wrap.updateMatrixWorld(true);
     const hip2 = wp(B.thighL).add(wp(B.thighR)).multiplyScalar(0.5);
     wrap.position.set(-hip2.x, 0.08 - hip2.y, -hip2.z);
@@ -232,7 +234,59 @@ export class RealBody {
 
     if (base.kind === 'q') this.dressQ(model, base.fem);
     this.group.add(wrap);
+    if (!npc) void this.addExtras(wrap, base.fem);
     this.ready = true;
+  }
+
+  /** Mütze, Brille, Schnurrbart, Schmuck … an die Knochen hängen */
+  private addExtras(wrap: THREE.Object3D, fem: boolean) {
+    const a = this.spec;
+    const B = this.bones;
+    if (!B.head) return;
+    const any = a.realMustache || a.realHat || a.realGlasses || a.realJewelry || a.realProp || a.realFacial === 'goatee';
+    if (!any) return;
+    this.group.updateMatrixWorld(true);
+    const inG = (o: THREE.Object3D) => this.group.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+    const head = inG(B.head);
+    const neck = B.neck ? inG(B.neck) : head.clone();
+    // Kopfgröße aus der Gesamthöhe der Figur (Scheitel ≈ höchster Punkt)
+    const box = new THREE.Box3().setFromObject(wrap);
+    const top = this.group.worldToLocal(new THREE.Vector3(0, box.max.y, 0)).y;
+    const r = Math.max(0.07, Math.min(0.13, (top - head.y) * 0.5));
+    const f: HeadFrame = { c: new THREE.Vector3(head.x, head.y + r * 0.95, head.z + r * 0.12), r, neck };
+    const hairColor = new THREE.Color(a.hairColor || '#2b1d14');
+    const glue = (parts: THREE.Object3D[], bone?: THREE.Bone) => {
+      if (!bone) return;
+      for (const p of parts) {
+        p.traverse((o) => ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true)));
+        this.group.add(p);
+        p.updateMatrixWorld(true);
+        bone.attach(p);
+      }
+    };
+    // breitere/schmalere Figur → Kopfteile mit skalieren
+    const [bx, bz] = BUILD_SCALE[a.realBuild ?? 'normal'] ?? [1, 1];
+    const hp = headExtras(a, f, hairColor, fem);
+    if (hp.length) {
+      const box2 = new THREE.Group();
+      box2.position.copy(f.c);
+      box2.scale.set(bx, 1, bz);
+      for (const o of hp) {
+        o.position.sub(f.c);
+        box2.add(o);
+      }
+      glue([box2], B.head);
+    }
+    glue(neckExtras(a, f), B.spine ?? B.neck);
+    const hand = B[this.sideOf(1) === 'L' ? 'handL' : 'handR'];
+    const fore = B[this.sideOf(1) === 'L' ? 'foreL' : 'foreR'];
+    if (hand && fore) {
+      const hp = inG(hand);
+      const dir = hp.clone().sub(inG(fore)).normalize();
+      const w = wristExtras(a, hp.clone().addScaledVector(dir, -0.035), r);
+      for (const m of w) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      glue(w, fore);
+    }
   }
 
   /** Quaternius-Körper: Haut tauschen, Kleidung per Shader, Frisur/Bart anhängen */
@@ -354,7 +408,9 @@ roughnessFactor = mix(roughnessFactor, 0.85, clamp(vCloth.x + vCloth.y, 0.0, 1.0
         mm.alphaTest = 0.3;
       } else if (/hair/i.test(mm.name || '')) m.visible = false;
     });
-    const want = [a.realHair && a.realHair !== 'none' ? a.realHair : null, !fem && a.realBeard ? 'beard' : null].filter(Boolean) as string[];
+    const facial = a.realFacial ?? (a.realBeard ? 'full' : 'none');
+    const capped = ['kasket', 'bere', 'fes'].includes(a.realHat ?? '') && !['long', 'buns'].includes(a.realHair ?? '');
+    const want = [a.realHair && a.realHair !== 'none' && !capped ? a.realHair : null, !fem && (facial === 'full' || facial === 'stubble') ? 'beard' : null].filter(Boolean) as string[];
     for (const hName of want) {
       const src = await load('hair_' + hName);
       if (this.disposed) return;
@@ -365,6 +421,13 @@ roughnessFactor = mix(roughnessFactor, 0.85, clamp(vCloth.x + vCloth.y, 0.0, 1.0
           const hm = (m.material as THREE.MeshStandardMaterial).clone();
           hm.color = hairColor.clone().multiplyScalar(1.6);
           hm.alphaTest = 0.4;
+          if (hName === 'beard' && facial === 'stubble') {
+            hm.color = hairColor.clone().multiplyScalar(0.9);
+            hm.transparent = true;
+            hm.opacity = 0.55;
+            hm.alphaTest = 0.6;
+            hm.depthWrite = false;
+          }
           hm.side = THREE.DoubleSide;
           m.material = hm;
           m.castShadow = true;

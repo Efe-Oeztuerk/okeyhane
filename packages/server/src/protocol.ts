@@ -36,6 +36,15 @@ export interface Avatar {
   realSkin?: string;
   realHair?: string;
   realBeard?: boolean;
+  /** Bart der realistischen Figur (ersetzt realBeard) */
+  realFacial?: 'none' | 'stubble' | 'full' | 'goatee';
+  realMustache?: 'none' | 'classic' | 'pala' | 'ince';
+  realHat?: 'none' | 'kasket' | 'takke' | 'bere' | 'fes';
+  realHatColor?: string;
+  realGlasses?: 'none' | 'reading' | 'round' | 'sun';
+  realJewelry?: 'none' | 'chain' | 'watch' | 'earrings' | 'both';
+  realProp?: 'none' | 'cigar' | 'toothpick';
+  realBuild?: 'slim' | 'normal' | 'strong' | 'wide';
   pantsColor?: string;
 }
 
