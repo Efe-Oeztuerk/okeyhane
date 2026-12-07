@@ -5,7 +5,7 @@ import { tileMesh } from './tileArt.ts';
 import { feltTexture } from './decor.ts';
 import { drawName } from './avatar.ts';
 import { titleText } from './shopData.ts';
-import { buildDeluxe } from './deluxe.ts';
+import { buildRoomTheme } from './rooms.ts';
 import { woodFloor } from './decor.ts';
 
 const FELT: Record<string, string> = { felt_blue: '#1d3f6e', felt_red: '#6b1a24', felt_purple: '#46205e', felt_black: '#141414' };
@@ -69,13 +69,13 @@ export function showPreview(box: HTMLElement, kind: string, item: string | null,
       [-3, -2],
     ];
     let floorM: THREE.Material, wallM: THREE.Material, ceilM: THREE.Material;
-    if (item === 'room_deluxe') {
-      const dl = buildDeluxe(R, lamps, true);
-      root.add(dl.group);
-      floorM = dl.floorMat;
-      wallM = dl.wallMat;
-      ceilM = dl.ceilMat;
-      roomUpd = dl.update;
+    const th = buildRoomTheme(item, R, lamps, [{ x: R.w / 2 - 0.04, z: -1 }, { x: R.w / 2 - 0.04, z: 2.9 }], true);
+    if (th) {
+      root.add(th.group);
+      floorM = th.floorMat ?? new THREE.MeshStandardMaterial({ map: woodFloor(), roughness: 0.85 });
+      wallM = th.wallMat ?? new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
+      ceilM = th.ceilMat ?? new THREE.MeshStandardMaterial({ color: '#d8c9a8' });
+      roomUpd = th.update ?? null;
     } else {
       floorM = new THREE.MeshStandardMaterial({ map: woodFloor(), roughness: 0.85 });
       wallM = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });

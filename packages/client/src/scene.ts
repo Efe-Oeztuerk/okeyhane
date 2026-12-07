@@ -10,7 +10,7 @@ import { tileMesh } from './tileArt.ts';
 import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
 import { nameLook } from './shopData.ts';
-import { buildDeluxe, type DeluxeRoom } from './deluxe.ts';
+import { buildRoomTheme, ROOM_IDS, type RoomTheme } from './rooms.ts';
 import { makeDrink } from './drinks.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
@@ -254,6 +254,8 @@ export class World {
     ceil: null as THREE.Mesh | null,
     walls: [] as THREE.Mesh[],
     hide: [] as THREE.Object3D[],
+    /** nach Art sortiert, damit jeder Raum nur ersetzt, was er neu hat */
+    cat: { beams: [], bands: [], portraits: [], lamps: [], fan: [], sign: [], windows: [] } as Record<string, THREE.Object3D[]>,
     flag: null as THREE.Object3D | null,
     clock: null as THREE.Object3D | null,
     lampLights: [] as THREE.PointLight[],
@@ -275,7 +277,7 @@ export class World {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
       beam.position.set(0, h - 0.07, i * 1.8);
       this.scene.add(beam);
-      this.classic.hide.push(beam);
+      this.classic.cat.beams.push(beam);
     }
     const wallMat = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
     const tileMat = new THREE.MeshStandardMaterial({ map: D.wallTiles(), roughness: 0.6 });
@@ -295,23 +297,25 @@ export class World {
       band.position.set(x * 0.999, 0.55, z * 0.999);
       band.rotation.y = ry;
       this.scene.add(band);
-      this.classic.hide.push(band);
+      this.classic.cat.bands.push(band);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.04), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
       rail.position.set(x * 0.995, 1.12, z * 0.995);
       rail.rotation.y = ry;
       this.scene.add(rail);
-      this.classic.hide.push(rail);
+      this.classic.cat.bands.push(rail);
     }
     // Fenster (Ostwand) – zwei große Fenster mit Blick auf die Gasse
     const winMat = new THREE.MeshBasicMaterial({ map: D.cityWindow('day') });
     for (const wz of [SPOTS[1].z, 2.9]) {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), winMat);
-      win.position.set(w / 2 - 0.04, 1.9, wz);
+      win.position.set(w / 2 - 0.075, 1.9, wz);
       win.rotation.y = -Math.PI / 2;
       this.scene.add(win);
       this.windowMesh = win;
+      this.classic.cat.windows.push(win);
       const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.75, 2.55), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
       frame.position.set(w / 2 - 0.02, 1.9, wz);
+      this.classic.cat.windows.push(frame);
       this.scene.add(frame);
       // Sprossen + Fensterbank mit Geranien
       for (const dz of [-0.4, 0.4]) {
@@ -329,7 +333,7 @@ export class World {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: D.signText('OKEYHANE'), emissive: '#3a1008', emissiveIntensity: 0.4 }));
     sign.position.set(2.8, 2.7, -d / 2 + 0.02);
     this.scene.add(sign);
-    this.classic.hide.push(sign);
+    this.classic.cat.sign.push(sign);
 
     // Theke mit Semaver
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3, 1.05, 0.7), new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.6 }));
@@ -364,7 +368,7 @@ export class World {
       return g;
     };
     this.classic.flag = picFrame(D.flag(), -3.4, 2.3, -d / 2 + 0.03, 0, 1.2, 0.8);
-    for (let i = 0; i < 3; i++) this.classic.hide.push(picFrame(D.portrait(i + 1), -w / 2 + 0.03, 2.1, -2.4 + i * 1.1, Math.PI / 2, 0.55, 0.72));
+    for (let i = 0; i < 3; i++) this.classic.cat.portraits.push(picFrame(D.portrait(i + 1), -w / 2 + 0.03, 2.1, -2.4 + i * 1.1, Math.PI / 2, 0.55, 0.72));
     for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 7), w / 2 - 0.03, 2.1, -4.1 + i * 0.8, -Math.PI / 2, 0.5, 0.66);
     for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 4), -w / 2 + 0.03, 2.1, 3.6 + i * 0.75, Math.PI / 2, 0.5, 0.66);
     // Kilims
@@ -420,7 +424,7 @@ export class World {
     this.fan.add(rod);
     this.fan.position.set(0, ROOM.h - 0.55, 0);
     this.scene.add(this.fan);
-    this.classic.hide.push(this.fan);
+    this.classic.cat.fan.push(this.fan);
 
     // Licht
     this.ambient = new THREE.HemisphereLight('#fff1d6', '#3a2a1a', 0.7);
@@ -438,15 +442,15 @@ export class World {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.1), new THREE.MeshStandardMaterial({ color: '#222' }));
       cord.position.set(x + 0.6, ROOM.h - 0.55, z);
       this.scene.add(cord);
-      this.classic.hide.push(cord);
+      this.classic.cat.lamps.push(cord);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#2f5e46', side: THREE.DoubleSide, roughness: 0.5 }));
       shade.position.set(x + 0.6, ROOM.h - 1.15, z);
       this.scene.add(shade);
-      this.classic.hide.push(shade);
+      this.classic.cat.lamps.push(shade);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: '#ffe0a0' }));
       bulb.position.set(x + 0.6, ROOM.h - 1.22, z);
       this.scene.add(bulb);
-      this.classic.hide.push(bulb);
+      this.classic.cat.lamps.push(bulb);
       // Grafik „niedrig“: nur das Licht über dem Haupttisch ist echt (Rest = Grundhelligkeit)
       if (LOW && !(x === 0 && z === 0)) continue;
       const l = new THREE.PointLight('#ffcf8a', 2.2, LOW ? 9 : 7, 1.6);
@@ -1158,9 +1162,11 @@ export class World {
       const h = new Date().getHours();
       mode = h >= 7 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'evening' : 'night';
     }
+    const forced = this.theme?.forceMode;
+    if (forced) mode = forced;
     // Sonne/Mond: bei „Auto“ echte Uhrzeit, sonst feste Zeit passend zur Stimmung
     const now = new Date();
-    const hour = settings.timeOfDay === 'auto' ? now.getHours() + now.getMinutes() / 60 : mode === 'day' ? 13 : mode === 'evening' ? 18.6 : 23;
+    const hour = settings.timeOfDay === 'auto' && !forced ? now.getHours() + now.getMinutes() / 60 : mode === 'day' ? 13 : mode === 'evening' ? 18.6 : 23;
     if (this.city) {
       this.city.setMode(mode as any, hour);
       const dir = mode === 'night' ? this.city.moonDir() : this.city.sunDir;
@@ -1189,7 +1195,7 @@ export class World {
     // weniger echte Lampen bei „niedrig“ → Grundlicht etwas heller
     this.ambient.intensity = (mode === 'day' ? 0.95 : mode === 'evening' ? 0.6 : 0.35) * (LOW ? 1.6 : 1);
     this.ambient.color.set(mode === 'day' ? '#fff6e6' : mode === 'evening' ? '#ffd9b0' : '#b8c0ff');
-    for (const l of this.lamps) l.intensity = mode === 'day' ? 1.4 : 2.6;
+    for (const l of this.lamps) l.intensity = (mode === 'day' ? 1.4 : 2.6) * (this.theme?.lampMul ?? 1);
   }
 
   // ------------------------------------------------------------ Spieler
@@ -1241,30 +1247,37 @@ export class World {
 
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
   private lampPos: [number, number][] = [];
-  private deluxe: DeluxeRoom | null = null;
+  private themes = new Map<string, RoomTheme>();
+  private theme: RoomTheme | null = null;
   private roomNow = 'classic';
   private classicMats: { floor: THREE.Material; wall: THREE.Material; ceil: THREE.Material } | null = null;
   private tvBase: { pos: THREE.Vector3; w: number } | null = null;
-  /** Kahvehane-Ausstattung des Tischbesitzers ('room_deluxe' oder klassisch) */
+  /** Kahvehane des Tischbesitzers (room_eski/gece/modern/bogaz/deluxe oder klassisch) */
   setRoom(room: string | null) {
-    const want = room === 'room_deluxe' ? 'deluxe' : 'classic';
+    const want = room && ROOM_IDS.includes(room as any) ? room : 'classic';
     if (want === this.roomNow) return;
     this.roomNow = want;
     const c = this.classic;
     if (!this.classicMats) this.classicMats = { floor: c.floor!.material as THREE.Material, wall: c.walls[0].material as THREE.Material, ceil: c.ceil!.material as THREE.Material };
-    const on = want === 'deluxe';
-    if (on && !this.deluxe) this.deluxe = buildDeluxe(ROOM, this.lampPos, LOW);
-    if (this.deluxe) {
-      if (on) this.scene.add(this.deluxe.group);
-      else this.scene.remove(this.deluxe.group);
+    if (this.theme) this.scene.remove(this.theme.group);
+    let th: RoomTheme | null = null;
+    if (want !== 'classic') {
+      th = this.themes.get(want) ?? null;
+      if (!th) {
+        const wins = c.cat.windows.filter((o) => (o as THREE.Mesh).geometry?.type === 'PlaneGeometry').map((o) => ({ x: o.position.x, z: o.position.z }));
+        th = buildRoomTheme(want, ROOM, this.lampPos, wins, LOW);
+        if (th) this.themes.set(want, th);
+      }
     }
-    c.floor!.material = on ? this.deluxe!.floorMat : this.classicMats.floor;
-    c.ceil!.material = on ? this.deluxe!.ceilMat : this.classicMats.ceil;
-    for (const wl of c.walls) wl.material = on ? this.deluxe!.wallMat : this.classicMats.wall;
-    for (const o of c.hide) o.visible = !on;
-    // Fahne an die Westwand, Uhr zur Seite – Platz für den Riesenbildschirm
+    this.theme = th;
+    if (th) this.scene.add(th.group);
+    c.floor!.material = th?.floorMat ?? this.classicMats.floor;
+    c.ceil!.material = th?.ceilMat ?? this.classicMats.ceil;
+    for (const wl of c.walls) wl.material = th?.wallMat ?? this.classicMats.wall;
+    for (const [k, list] of Object.entries(c.cat)) for (const o of list) o.visible = !th?.hide.includes(k);
+    const west = !!th?.flagWest;
     if (c.flag) {
-      if (on) {
+      if (west) {
         c.flag.position.set(-ROOM.w / 2 + 0.03, 2.3, -3.4);
         c.flag.rotation.y = Math.PI / 2;
       } else {
@@ -1272,13 +1285,14 @@ export class World {
         c.flag.rotation.y = 0;
       }
     }
-    if (c.clock) c.clock.position.x = on ? 0.75 : 0.2;
+    if (c.clock) c.clock.position.x = th?.giantTv ? 0.75 : 0.2;
     // Haupt-Fernseher wird zum Riesenbildschirm
     const tv = this.tvs[0];
     if (tv) {
       if (!this.tvBase) this.tvBase = { pos: tv.pos.clone(), w: tv.w };
-      const nw = on ? 3.2 : this.tvBase.w;
-      const np = on ? new THREE.Vector3(-1.45, 2.22, this.tvBase.pos.z) : this.tvBase.pos.clone();
+      const big = !!th?.giantTv;
+      const nw = big ? 3.2 : this.tvBase.w;
+      const np = big ? new THREE.Vector3(-1.45, 2.22, this.tvBase.pos.z) : this.tvBase.pos.clone();
       const f = nw / this.tvBase.w;
       tv.group.position.copy(np);
       tv.group.scale.set(f, f, 1);
@@ -1288,7 +1302,9 @@ export class World {
       tv.w = nw;
       tv.h = (nw * 9) / 16;
     }
-    for (const l of c.lampLights) l.color.set(on ? '#ffc988' : '#ffcf8a');
+    for (const l of c.lampLights) l.color.set(th?.lampColor ?? '#ffcf8a');
+    this.dayMode = '';
+    this.applyTimeOfDay();
   }
   private shakeT = 0;
   private felts: THREE.Mesh[] = [];
@@ -3302,7 +3318,7 @@ export class World {
     }
     if (Math.random() < dt * 0.02) this.applyTimeOfDay();
 
-    if (this.roomNow === 'deluxe') this.deluxe?.update(dt, t);
+    this.theme?.update?.(dt, t);
     // Test-Kamera (nur für Screenshots)
     if (this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);

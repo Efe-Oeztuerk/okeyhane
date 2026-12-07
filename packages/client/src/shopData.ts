@@ -24,6 +24,34 @@ interface Meta {
 }
 
 export const SHOP_META: Record<string, Meta> = {
+  room_eski: {
+    tr: 'Eski Kahvehane',
+    de: 'Eski Kahvehane (Alt)',
+    dTr: 'Soba, eski radyo, kara tahta menü, sepya fotoğraflar, aşınmış tahta zemin.',
+    dDe: 'Kohleofen, Röhrenradio, Kreidetafel-Menü, Sepia-Fotos, abgelaufene Dielen.',
+    swatch: 'linear-gradient(135deg,#5a3a1e,#d8c191 55%,#7a4a22)',
+  },
+  room_gece: {
+    tr: 'Gece Kahvehanesi',
+    de: 'Gece Kahvehanesi (Nacht)',
+    dTr: 'Hep gece: mozaik lambalar, kadife duvarlar, camda yağmur, ara sıra şimşek.',
+    dDe: 'Immer Nacht: Mosaiklampen, Samtwände, Regen am Fenster, ab und zu Blitze.',
+    swatch: 'linear-gradient(135deg,#1e1412,#7a1e2a 50%,#ff9f4a)',
+  },
+  room_modern: {
+    tr: 'Modern Kahvehane',
+    de: 'Modernes Kahvehane',
+    dTr: 'Beton duvar, ahşap lamel, balıksırtı parke, LED, neon tabela, dev ekran.',
+    dDe: 'Betonwand, Holzlamellen, Fischgrätparkett, LED, Neonschrift, Riesenbildschirm.',
+    swatch: 'linear-gradient(135deg,#151515,#8d8a86 50%,#ff3ab8)',
+  },
+  room_bogaz: {
+    tr: 'Boğaz Kahvehanesi',
+    de: 'Boğaz-Kahvehane (Bosporus)',
+    dTr: 'Boğaz manzaralı büyük camlar, köprü, vapur, martılar, İznik çinileri.',
+    dDe: 'Panoramafenster zum Bosporus mit Brücke, Fähre, Möwen und İznik-Fliesen.',
+    swatch: 'linear-gradient(135deg,#6fb4e8,#f4f1ea 50%,#1f4f9a)',
+  },
   room_deluxe: {
     tr: 'Deluxe Kahvehane',
     de: 'Deluxe-Kahvehane',
