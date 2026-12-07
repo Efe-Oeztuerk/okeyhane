@@ -508,6 +508,11 @@ export class City {
     this.stars.position.z = this.z1;
   }
 
+  /** Straße und Häuser ein/aus (Sonne, Mond und Sterne bleiben) – z. B. am Bosporus */
+  setStreet(on: boolean) {
+    for (const ch of this.group.children) if (ch !== this.sunDisc && ch !== this.moonDisc && ch !== this.stars) ch.visible = on;
+  }
+
   /** Richtung des Mondes (für das Nachtlicht) */
   moonDir() {
     return this.moonDisc.position.clone().sub(new THREE.Vector3(0, 0, this.z1)).normalize();

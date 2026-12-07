@@ -20,8 +20,10 @@ export interface RoomTheme {
   lampMul?: number;
   /** Tageszeit erzwingen (z. B. Gece = immer Nacht) */
   forceMode?: 'day' | 'evening' | 'night';
-  /** Regen-Geräusch */
+  /** Regen draußen */
   rain?: boolean;
+  /** Außenwelt: 'sea' = Bosporus-Ufer statt Straße */
+  outside?: 'sea';
   update?(dt: number, t: number): void;
 }
 
@@ -828,6 +830,7 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
     floorMat: std({ map: woodFloor(), color: '#e8d2b8', roughness: 0.7 }),
     ceilMat: std({ color: '#e9e4d8', roughness: 0.9 }),
     hide: ['bands', 'portraits', 'lamps', 'fan', 'windows'],
+    outside: 'sea',
     lampColor: '#ffe8c4',
     lampMul: 1.05,
     update(dt) {

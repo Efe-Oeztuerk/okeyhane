@@ -11,6 +11,7 @@ import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
 import { nameLook } from './shopData.ts';
 import { buildRoomTheme, ROOM_IDS, type RoomTheme } from './rooms.ts';
+import { Seaside } from './seaside.ts';
 import { makeDrink } from './drinks.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
@@ -584,6 +585,37 @@ export class World {
   private streetGlows: THREE.Sprite[] = [];
   private streetBulbs: THREE.Mesh[] = [];
   private pigeons: THREE.Group[] = [];
+  /** Dinge jenseits der Straße (gegenüberliegende Laternen, Moschee) – am Meer ausgeblendet */
+  private farStreet: THREE.Object3D[] = [];
+  private seaside: Seaside | null = null;
+  private rain: THREE.LineSegments | null = null;
+  /** Außenwelt passend zum Raum: Meer statt Straße, Regen */
+  private setOutside(th: RoomTheme | null) {
+    const sea = th?.outside === 'sea';
+    if (sea && !this.seaside) {
+      this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
+      this.scene.add(this.seaside.group);
+    }
+    if (this.seaside) this.seaside.group.visible = sea;
+    this.city?.setStreet(!sea);
+    for (const o of this.farStreet) o.visible = !sea;
+    if (th?.rain && !this.rain && !ECO) {
+      const n = LOW ? 500 : 1200;
+      const pos = new Float32Array(n * 6);
+      for (let i = 0; i < n; i++) {
+        const x = (Math.random() - 0.5) * 30,
+          y = Math.random() * 9,
+          z = GARDEN.z0 - 1 + Math.random() * 16;
+        pos.set([x, y, z, x - 0.03, y - 0.45, z], i * 6);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#aab8cc', transparent: true, opacity: 0.45 }));
+      this.rain.frustumCulled = false;
+      this.scene.add(this.rain);
+    }
+    if (this.rain) this.rain.visible = !!th?.rain;
+  }
   /** Garten vor dem Kahvehane: Pflaster, Platane, Markise, Lichterkette, Blumenkästen, Gasse */
   private buildGarden() {
     const { w } = ROOM;
@@ -627,6 +659,7 @@ export class World {
       g3.position.set(lx, 0, lz);
       g3.rotation.y = lz > z1 + 4 ? -Math.PI / 2 : Math.PI / 2;
       this.scene.add(g3);
+      if (lz > z1 + 4) this.farStreet.push(g3);
       this.streetGlows.push(glow);
       this.streetBulbs.push(bulb);
     }
@@ -669,6 +702,7 @@ export class World {
     mosque.position.set(-22, 0, z1 + 38);
     mosque.scale.setScalar(1.3);
     this.scene.add(mosque);
+    this.farStreet.push(mosque);
     // Himmel
     this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.MeshBasicMaterial({ map: D.sky('day'), side: THREE.BackSide, fog: false }));
     this.scene.add(this.skyDome);
@@ -1175,6 +1209,7 @@ export class World {
     }
     if (mode === this.dayMode) return;
     this.dayMode = mode;
+    this.seaside?.setMode(mode as any);
     (this.windowMesh.material as THREE.MeshBasicMaterial).map = D.cityWindow(mode as any);
     (this.windowMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
     const skyM = this.skyDome.material as THREE.MeshBasicMaterial;
@@ -1303,6 +1338,7 @@ export class World {
       tv.h = (nw * 9) / 16;
     }
     for (const l of c.lampLights) l.color.set(th?.lampColor ?? '#ffcf8a');
+    this.setOutside(th);
     this.dayMode = '';
     this.applyTimeOfDay();
   }
@@ -3319,6 +3355,11 @@ export class World {
     if (Math.random() < dt * 0.02) this.applyTimeOfDay();
 
     this.theme?.update?.(dt, t);
+    if (this.seaside?.group.visible) this.seaside.update(dt);
+    if (this.rain?.visible) {
+      this.rain.position.y -= dt * 14;
+      if (this.rain.position.y < -4.5) this.rain.position.y += 4.5;
+    }
     // Test-Kamera (nur für Screenshots)
     if (this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);
