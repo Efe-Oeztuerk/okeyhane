@@ -801,6 +801,8 @@ function lobbyList(c: Client) {
         seats: t.seats.map((s) => (s.client ? { name: s.client.info.name, bot: false } : s.bot ? { name: s.bot.name, bot: true } : null)),
         free: t.seats.filter((s) => !s.client && !s.bot).length,
         spectators: t.spectators.size,
+        room: clients.get(t.ownerId)?.info.look?.room ?? null,
+        stake: t.rules.stake || 0,
         friends: people.filter((p) => p.user && friendIds.has(p.user.id)).map((p) => p.info.name),
       };
     });
@@ -808,9 +810,21 @@ function lobbyList(c: Client) {
   return list.slice(0, 40);
 }
 
+/** Tische und Spieler pro Welt (alle Tische, private nur als Zahl) */
+function worldCounts() {
+  const w: Record<string, { tables: number; players: number }> = {};
+  for (const t of tables.values()) {
+    const room = clients.get(t.ownerId)?.info.look?.room || 'classic';
+    const e = (w[room] ??= { tables: 0, players: 0 });
+    e.tables++;
+    e.players += t.seats.filter((s) => s.client).length + t.spectators.size;
+  }
+  return w;
+}
+
 function pushSocial(c: Client) {
   const friends = c.friends.map((f) => ({ ...f, online: online.has(f.id), where: f.status === 'accepted' ? whereIs(f.id) : null }));
-  const msg = { type: 'social', friends, lobbies: lobbyList(c), online: clients.size };
+  const msg = { type: 'social', friends, lobbies: lobbyList(c), online: clients.size, worlds: worldCounts() };
   const json = JSON.stringify(msg);
   if (json === c.lastSocial) return;
   c.lastSocial = json;
@@ -913,9 +927,9 @@ function handle(c: Client, m: Msg) {
       return;
     }
     case 'findPublic': {
-      const open = [...tables.values()].find(
-        (x) => x.isPublic && !x.started && x.seats.some((s) => !s.client && !s.bot),
-      );
+      const free = (x: Table) => x.isPublic && !x.started && !x.rules.stake && x.seats.some((s) => !s.client && !s.bot);
+      const all = [...tables.values()];
+      const open = (m.mode && all.find((x) => free(x) && x.rules.mode === m.mode)) || (!m.mode ? all.find(free) : undefined);
       if (open) return handle(c, { type: 'joinTable', code: open.code });
       return handle(c, { type: 'createTable', isPublic: true, mode: m.mode ?? 'standard' });
     }

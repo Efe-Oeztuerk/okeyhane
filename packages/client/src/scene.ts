@@ -1281,6 +1281,9 @@ export class World {
   }
 
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
+  /** Hauptmenü: Kamera fährt langsam um den Mitteltisch */
+  menuOrbit = false;
+  private orbitT = 0;
   private lampPos: [number, number][] = [];
   private themes = new Map<string, RoomTheme>();
   private theme: RoomTheme | null = null;
@@ -3359,6 +3362,15 @@ export class World {
     if (this.rain?.visible) {
       this.rain.position.y -= dt * 14;
       if (this.rain.position.y < -4.5) this.rain.position.y += 4.5;
+    }
+    if (this.menuOrbit && !this.debugCam) {
+      // langsame Fahrt um den Mitteltisch; der Tisch steht links der Bildmitte (rechts liegt das Menü-Fenster)
+      this.orbitT += dt * 0.03;
+      const a = 0.9 + Math.sin(this.orbitT) * 0.9;
+      const r = 3.3;
+      this.camera.position.set(Math.cos(a) * r, 2.05 + Math.sin(this.orbitT * 1.3) * 0.06, Math.sin(a) * r);
+      const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(-0.9);
+      this.camera.lookAt(side.x, 0.75, side.z);
     }
     // Test-Kamera (nur für Screenshots)
     if (this.debugCam) {

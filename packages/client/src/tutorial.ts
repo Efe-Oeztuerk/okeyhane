@@ -27,7 +27,7 @@ function tours(): Record<TourName, Step[]> {
         ],
       },
       {
-        sel: ['.menu .m-guest', '.menu .acct'],
+        sel: ['.mm-who'],
         title: ['👤 Name & Account', '👤 İsim & hesap'],
         text: [
           'Gib deinen Namen ein – oder melde dich an. Mit Account bekommst du Freunde, Statistik, Rangliste, Spielgeld, Level und den Shop. Ohne Account kannst du trotzdem normal spielen.',
@@ -35,7 +35,7 @@ function tours(): Record<TourName, Step[]> {
         ],
       },
       {
-        sel: ['.menu .walletbar'],
+        sel: ['.mm-wallet'],
         title: ['🪙 Spielgeld & Level', '🪙 Oyun parası & seviye'],
         text: [
           'Dein Spielgeld (kein echtes Geld) und dein Level. Einmal am Tag gibt es einen 🎁 Bonus. Im 🛒 Shop kaufst du Steine, Tischfarben, Effekte, Titel und Rahmen.',
@@ -43,23 +43,23 @@ function tours(): Record<TourName, Step[]> {
         ],
       },
       {
-        sel: ['.menu .m-create .primary'],
-        title: ['🀄 Tisch erstellen', '🀄 Masa kur'],
+        sel: ['.mm-primary'],
+        title: ['🀄 OYNA – Spielen', '🀄 OYNA'],
         text: [
-          'Öffnet einen normalen Tisch – ohne Geld. Du bekommst einen Code, den du deinen Freunden schickst. Leere Plätze kannst du mit Bots füllen.',
-          'Normal bir masa açar – parasız. Arkadaşlarına göndereceğin bir kod alırsın. Boş yerleri botlarla doldurabilirsin.',
+          'Wähle ein Spiel (Klassisches Okey, 101, Perişan, Pişti, Batak, Tavla) und dann: privater Tisch mit Code, öffentlicher Tisch, schnell beitreten oder 💰 Geld-Tisch (nur Okey, mit Account).',
+          'Bir oyun seç (Klasik Okey, 101, Perişan, Pişti, Batak, Tavla), sonra: kodlu özel masa, açık masa, hızlı katıl ya da 💰 paralı masa (sadece okey, hesapla).',
         ],
       },
       {
-        sel: ['.menu .m-create .money'],
-        title: ['💰 Geld-Tisch', '💰 Paralı masa'],
+        sel: ['.mm-nav[data-id=tables]'],
+        title: ['🪑 MASALAR – Welten & Tische', '🪑 MASALAR – Dünyalar & masalar'],
         text: [
-          'Okey um Spielgeld: Jeder zahlt den Einsatz, der Gewinner bekommt den Pott. Nur mit Account. Dort kostet auch Ahmets Çay etwas – und wer dem ganzen Tisch ausgibt, wird „☕ Abi“.',
-          'Oyun parasıyla okey: herkes ortaya koyar, kazanan potu alır. Sadece hesapla. Orada Ahmet’in çayı da para – bütün masaya ısmarlayan „☕ Abi“ olur.',
+          'Alle Welten mit Anzahl der Tische und Spieler, darunter die öffentlichen Tische zum Hinsetzen oder Zuschauen.',
+          'Tüm dünyalar, masa ve oyuncu sayısıyla; altında oturabileceğin ya da izleyebileceğin açık masalar.',
         ],
       },
       {
-        sel: ['.menu .m-join'],
+        sel: ['.mm-join'],
         title: ['🔑 Mit Code beitreten', '🔑 Kodla katıl'],
         text: [
           'Hat dir ein Freund einen Code geschickt? Hier eingeben und „Beitreten“. Mit dem Haken „Als Zuschauer“ schaust du nur zu.',
@@ -67,20 +67,15 @@ function tours(): Record<TourName, Step[]> {
         ],
       },
       {
-        sel: ['.menu .m-lobbies'],
-        title: ['🌐 Offene Tische', '🌐 Açık masalar'],
-        text: ['Alle öffentlichen Tische, an denen gerade Plätze frei sind.', 'Şu an boş yeri olan tüm açık masalar.'],
-      },
-      {
-        sel: ['.menu .m-tiles'],
-        title: ['👥 Freunde · 📊 Statistik · ⚙️ Einstellungen', '👥 Arkadaşlar · 📊 İstatistik · ⚙️ Ayarlar'],
+        sel: ['.mm-navs'],
+        title: ['👥 Freunde · 🛒 Shop · 📊 Statistik · ⚙️ Einstellungen', '👥 Arkadaşlar · 🛒 Mağaza · 📊 İstatistik · ⚙️ Ayarlar'],
         text: [
           'Freunde hinzufügen und sehen, wo sie spielen. Statistik und Rangliste. In den Einstellungen: Lautstärke, Grafik (🔋 Sparmodus, wenn das Handy heiß wird), Kamera und Sprache.',
           'Arkadaş ekle ve nerede oynadıklarını gör. İstatistik ve sıralama. Ayarlarda: ses, grafik (telefon ısınıyorsa 🔋 tasarruf modu), kamera ve dil.',
         ],
       },
       {
-        sel: ['.menu .m-edit'],
+        sel: ['.mm-who .m-edit'],
         title: ['✏️ Dein Charakter', '✏️ Karakterin'],
         text: ['Hier stellst du Aussehen, Kleidung, Nargile und deine Unterschrift ein.', 'Burada görünüşünü, kıyafetini, nargileni ve imzanı ayarlarsın.'],
       },

@@ -25,7 +25,13 @@ export interface Lobby {
   free: number;
   spectators: number;
   friends: string[];
+  /** Welt (Raum des Tischbesitzers) */
+  room?: string | null;
+  /** Einsatz bei Geld-Tischen */
+  stake?: number;
 }
+/** Tische/Spieler pro Welt (alle Tische) */
+export let worlds: Record<string, { tables: number; players: number }> = {};
 
 const de = () => getLang() === 'de';
 const L = (d: string, t: string) => (de() ? d : t);
@@ -93,6 +99,7 @@ export function initSocial(d: Deps) {
     friends = m.friends;
     lobbies = m.lobbies;
     onlineCount = m.online;
+    worlds = m.worlds ?? {};
     for (const f of friends) if (f.incoming && !before.has(f.id)) toast(L(`👥 Freundschaftsanfrage von ${f.username}`, `👥 ${f.username} arkadaşlık isteği gönderdi`), '#5a3a1d');
     changed();
   });

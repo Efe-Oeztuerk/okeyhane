@@ -4,6 +4,7 @@ import { excl } from './realbody.ts';
 import { initEconomy, wallet, walletBar, openShop, openMoneyTable, shopError, ORDER_PRICE, nameBadge, onWallet, STAKES } from './economy.ts';
 import { coins } from './shopData.ts';
 import { maybeTour, runTour, resetTours } from './tutorial.ts';
+import { buildMainMenu } from './mainmenu.ts';
 import './style.css';
 import type { Tile, OkeyIdentity } from '@okeyhane/engine';
 import type { Avatar, MediaState, PlayerInfo } from '../../server/src/protocol.ts';
@@ -797,129 +798,52 @@ function installButton() {
 // ------------------------------------------------------------------ Menü
 
 function showMenu() {
-  // im Menü: eigenes Kahvehane im Hintergrund
+  // im Menü: eigenes Kahvehane im Hintergrund, Kamera fährt langsam durch den Raum
   world.setRoom(wallet?.equipped?.room ?? null);
+  world.menuOrbit = true;
   bgm.set('menu');
   ui.innerHTML = '';
   world.sitAt(null);
-  const previewBox = h('div', { class: 'preview' });
-  const nameInput = h('input', { value: profile.name, placeholder: t('yourName'), maxLength: 20 });
-  const codeInput = h('input', { placeholder: t('code'), maxLength: 5, style: { textTransform: 'uppercase', width: '120px' } });
-  const specBox = h('input', { type: 'checkbox' });
-  const friendsBtn = h('button', { onclick: () => openFriends() });
-  const paintFriends = () => {
-    const n = pendingCount();
-    friendsBtn.textContent = '👥 ' + (getLang() === 'de' ? 'Freunde' : 'Arkadaşlar') + (n ? ` (${n})` : '');
-    friendsBtn.classList.toggle('badge', n > 0);
-  };
-  paintFriends();
-  const offSocial = onSocial(paintFriends);
-  codeInput.addEventListener('keydown', (e) => {
-    if ((e as KeyboardEvent).key === 'Enter') go({ type: 'joinTable', code: codeInput.value, spectate: specBox.checked });
-  });
-  nameInput.addEventListener('keydown', (e) => {
-    if ((e as KeyboardEvent).key === 'Enter') commitName();
-  });
-  const commitName = () => {
-    profile.name = nameInput.value.trim() || 'Oyuncu';
-    saveProfile(profile);
-    hello();
-  };
   const go = (msg: any) => {
     unlockAudio();
-    commitName();
+    profile.name = (profile.name || '').trim() || 'Oyuncu';
+    saveProfile(profile);
+    hello();
     send(msg);
   };
-  const menu = h(
-    'div',
-    { class: 'menu' },
-    h(
-      'div',
-      { class: 'lang' },
-      h('button', { class: 'small ' + (getLang() === 'tr' ? 'primary' : 'ghost'), onclick: () => (setLang('tr'), showMenu()) }, 'TR'),
-      ' ',
-      h('button', { class: 'small ' + (getLang() === 'de' ? 'primary' : 'ghost'), onclick: () => (setLang('de'), showMenu()) }, 'DE'),
-      ' ',
-      muteButton(),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h(
-        'div',
-        { class: 'col' },
-        previewBox,
-        h('button', { class: 'ghost m-edit', onclick: () => openEditor({ ...profile, name: nameInput.value || profile.name }, (p) => ((profile = p), saveProfile(p), hello(), showMenu())) }, '✏️ ' + t('editChar')),
-      ),
-      h(
-        'div',
-        { class: 'col panel actions' },
-        h('div', { class: 'logo' }, 'Okeyhane'),
-        h('div', { class: 'tagline' }, t('tagline')),
-        account
-          ? h(
-              'div',
-              { class: 'acct' },
-              h('span', {}, '👤 ', h('b', {}, account.username)),
-              h('button', { class: 'small ghost', onclick: () => logout() }, getLang() === 'de' ? 'Abmelden' : 'Çıkış'),
-            )
-          : h(
-              'div',
-              { class: 'm-guest' },
-              nameInput,
-              h('button', { class: 'small', onclick: () => openAuth() }, '👤 ' + (getLang() === 'de' ? 'Anmelden' : 'Giriş yap')),
-            ),
-        h('div', { class: 'walletslot' }, wallet ? walletBar() : null),
-        h(
-          'div',
-          { class: 'm-create' },
-          h('button', { class: 'primary big', onclick: () => go({ type: 'createTable', isPublic: false }) }, '🀄 ' + t('createTable')),
-          h(
-            'button',
-            {
-              class: 'big money',
-              title: getLang() === 'de' ? 'Okey um Spielgeld' : 'Oyun parasıyla okey',
-              onclick: () =>
-                openMoneyTable((stake) => {
-                  pendingStake = stake;
-                  go({ type: 'createTable', isPublic: true, mode: 'standard' });
-                }),
-            },
-            '💰 ' + (getLang() === 'de' ? 'Geld-Tisch' : 'Paralı masa'),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'm-join' },
-          codeInput,
-          h('button', { onclick: () => go({ type: 'joinTable', code: codeInput.value, spectate: specBox.checked }) }, t('join')),
-        ),
-        h('label', { class: 'm-spec' }, specBox, '👁 ' + t('spectate')),
-        h('button', { class: 'm-lobbies', onclick: () => (commitName(), unlockAudio(), openLobbies()) }, '🌐 ' + (getLang() === 'de' ? 'Offene Tische' : 'Açık masalar')),
-        h(
-          'div',
-          { class: 'm-tiles' },
-          friendsBtn,
-          h('button', { class: 'ghost', onclick: () => openStats() }, '📊 ' + t('stats')),
-          h('button', { class: 'ghost', onclick: () => openSettings() }, '⚙️ ' + t('settings')),
-        ),
-        h('div', { class: 'm-foot' }, h('span', { id: 'install-slot', style: { display: 'contents' } }, installButton()), h('button', { class: 'ghost small', onclick: () => runTour('menu') }, '📖 Tutorial'), h('button', { class: 'ghost small', onclick: () => openCredits() }, '© Credits')),
-      ),
-    ),
-  );
+  const menu = buildMainMenu({
+    go,
+    moneyTable: (mode) =>
+      openMoneyTable((stake) => {
+        pendingStake = stake;
+        go({ type: 'createTable', isPublic: true, mode });
+      }),
+    editor: () => openEditor({ ...profile }, (p) => ((profile = p), saveProfile(p), hello(), showMenu())),
+    friends: () => openFriends(),
+    stats: () => openStats(),
+    settings: () => openSettings(),
+    shop: () => openShop(),
+    auth: () => openAuth(),
+    logout: () => logout(),
+    credits: () => openCredits(),
+    tutorial: () => runTour('menu'),
+    setLang: (l) => (setLang(l), showMenu()),
+    muteButton,
+    installButton,
+    preview: (box) => {
+      const pv = World.preview(box, profile.avatar, profile.name || '...');
+      return () => pv.dispose();
+    },
+    modeName: (m) => t(m),
+    name: () => profile.name,
+    setName: (n) => {
+      profile.name = n.trim();
+      saveProfile(profile);
+      hello();
+    },
+  });
   ui.append(menu);
   maybeTour('menu', 1200);
-  if (!profile.name) setTimeout(() => nameInput.focus(), 50);
-  const pv = World.preview(previewBox, profile.avatar, profile.name || '...');
-  nameInput.addEventListener('input', () => pv.update(profile.avatar, nameInput.value || '...'));
-  menu.addEventListener('remove', () => pv.dispose());
-  new MutationObserver((_, o) => {
-    if (!menu.isConnected) {
-      offSocial();
-      o.disconnect();
-    }
-  }).observe(ui, { childList: true });
-  (menu as any)._pv = pv;
 }
 
 function openStats() {
@@ -1462,8 +1386,7 @@ function enterCafe() {
   bgm.set('cafe');
   inCafe = true;
   document.body.classList.add('incafe');
-  const menu = ui.querySelector('.menu') as any;
-  menu?._pv?.dispose();
+  world.menuOrbit = false;
   ui.innerHTML = '';
   chatLog = [];
   if (settings.showKeyHints) addLog(h('div', { class: 'sys' }, touchActive() ? (getLang() === 'de' ? 'Links: Joystick zum Laufen · rechts wischen: umschauen · Stuhl antippen: hinsetzen' : 'Sol: yürü · sağda kaydır: etrafa bak · sandalyeye dokun: otur') : t('walkHint')));
