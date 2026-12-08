@@ -1,52 +1,88 @@
 # Okeyhane
 
-Multiplayer-Okey im türkischen Kahvehane. Man spielt in Ego-Perspektive mit Freunden, die Teams sitzen sich gegenüber.
-Modi: **Standard-Okey**, **101 Okey** und **Perişan Okey**. Batak, Pişti, Tavla und ein Kartenspiel kommen später dazu.
+Multiplayer-Brettspiele in einem türkischen Kahvehane, im Browser und als installierbare App (PWA) für Handy und PC.
+Man läuft in 3D durchs Kahvehane, setzt sich an einen Tisch und spielt mit Freunden oder Bots, mit Sprach- und Text-Chat,
+Fernseher, Nargile und Ahmet, dem Çaycı.
 
-## Starten (lokal)
+**Live:** https://okeyhane.onrender.com (Render, Auto-Deploy von `main`)
 
-```bash
-npm install
-npm run build      # baut den 3D-Client
-npm start          # startet den Server auf http://localhost:3000
-```
+> Aktueller Stand, Roadmap und offene Punkte: [`docs/STAND.md`](docs/STAND.md)
+> Hinweise für Entwickler und KI-Assistenten: [`AGENTS.md`](AGENTS.md)
 
-Danach `http://localhost:3000` im Browser öffnen. Freunde im selben WLAN erreichen das Spiel über `http://<deine-IP>:3000`.
+## Spiele
 
-## Online stellen (Render)
+| Spiel | Modi und Regeln |
+|---|---|
+| **Okey** | Standard, 101 Okey, Perişan · 2, 3 oder 4 Spieler · Eşli (2 gegen 2) oder alle gegen alle · Taş Çalma, Schwer-Modus, Zug-Timer, viele Regel-Schalter |
+| **Pişti** | 2 oder 4 Spieler, Zielpunkte, Kapalı Pişti (Bluff), Pişti mit letzter Karte einstellbar |
+| **Batak** | İhaleli, Eşli, Gömmeli · Ihale, Koz, Gömme, Spielende nach Punkten oder Händen |
+| **Tavla** | eigene Tavla-Ecke, Zugvorschau beim Antippen |
 
-1. Auf render.com **New → Blueprint** wählen und dieses Repo auswählen. Die Einstellungen kommen aus `render.yaml`.
-2. Nach dem Deploy die Render-URL an deine Freunde schicken. Jeder erstellt dort seinen Charakter, einer erstellt einen Tisch und teilt den 5-stelligen Code.
-
-Hinweis: Im kostenlosen Render-Plan wird die Statistik (`stats.json`) bei jedem Neustart gelöscht. Für eine dauerhafte Statistik kommt später Supabase dazu.
+Freie Plätze füllen Bots. Der Tischbesitzer stellt die Regeln ein, alle sehen sie.
 
 ## Was drin ist
 
 | Bereich | Funktionen |
 |---|---|
-| Kahvehane | Ego-Perspektive, mit WASD laufen, auf einen Stuhl klicken zum Hinsetzen, Kilims, Türkei-Fahne, erfundene Schwarz-Weiß-Porträts, Semaver, Uhr mit echter Zeit, Ventilator, Nargile, Rauch, Tageszeit mit Fensterblick, NPC-Gäste beim Tavla, Çaycı bringt Tee |
-| Charakter | Hautfarbe, Gesicht, Frisur, Haarfarbe, Augenbrauen, Bart, Schnurrbart, Kleidung und Farbe, Kopfbedeckung, Brille, Zubehör (Tespih, Zigarre, Zahnstocher), Schmuck, Unterschrift. Der Name steht über dem Kopf. |
-| Tisch | Privat oder öffentlich, Raumcode, zufälliger Tisch, Bots für freie Plätze, Zuschauer (nur mit Code), Tischbesitzer stellt die Regeln ein und alle sehen sie, Kick, Revanche |
-| Regeln | Standard (renksiz/renkli, Startpunkte), 101 (Açmak ≥ 101 / Paare, İşlemek, Strafen, Verdopplung, Anzahl Hände), Perişan (Farb-Multiplikatoren, Okey bir, Çift, Okey yakalanmak), Taş Çalma optional, Schwer-Modus, Zug-Timer |
-| Spielen | Istaka mit Drag & Drop, Auto-Sortieren nach Reihen oder Paaren, Doppelklick oder Drag zum Abwerfen bzw. Beenden, auf den Stapel oder Seitenstein in 3D klicken |
-| Zettel | Karierter Block in Kugelschreiberschrift, der sich nach jeder Hand animiert selbst schreibt. Die Verlierer unterschreiben am Ende. |
-| Kommunikation | Voice-Chat (WebRTC, Push-to-Talk mit V, jeden einzeln stummschalten), Text-Chat, Schnellsprüche als Sprechblase, Emotes (auf den Tisch hauen, Tee, Nargile, Kopfschütteln …), Augen-Signale (Tasten 1/2/3) |
-| Fernseher & Musik | YouTube-Links und Livestreams, für den ganzen Tisch synchron (nur der Tischbesitzer steuert). Jeder Spieler wählt „mit dem Tisch“, „aus“ oder „eigene Musik“. Radio-Streams per Link. |
-| Einstellungen | Getrennte Lautstärken (Gesamt, Effekte, Voice, Fernseher, Musik, NPCs), Rauch an/aus, Grafikqualität, Tageszeit, Türkisch/Deutsch |
-| Statistik | Siege und Niederlagen pro Modus |
+| **Kahvehane** | Ego-/Third-Person, Laufen (WASD, Joystick, Controller), Garten mit Platane und Lichterkette, echte 3D-Stadt mit Autos und Ampeln, Tageszeit mit Sonne/Mond/Sternen, Fernseher, Nargile mit Rauch, NPC-Gäste, Ahmet bringt Bestellungen |
+| **Räume (Shop)** | Klassisch · Eski · Gece (immer Nacht, Regen) · Modern · Boğaz (Bosporus-Promenade mit Meer, Fähre, Brücke) · Deluxe (Marmor, Kronleuchter, Aquarium, Riesenbildschirm). Der Raum des Tischbesitzers gilt für alle am Tisch. |
+| **Charakter** | Comic-Figur oder realistische Figur. Realistisch: Körper, Hautton, Frisur, Bart, Schnurrbart, Körperbau, Kleidung/Farben, Kasket/Takke/Bere/Fes, Brillen, Schmuck, Zigarre/Zahnstocher, Berufsfiguren. Dazu 7 Stimmen mit Hörprobe. Account-exklusive Figuren (verschlüsselt). |
+| **Tisch** | Privat/öffentlich, 5-stelliger Code, Lobby-Liste, Zuschauer, Kick, Tischbesitz abgeben, Revanche, Bot-Platz übernehmen |
+| **Spielgeld** | Geld-Tische (nur Okey, nur mit Account): Einsatz 1k–100k, 5 % Rake, Bots zahlen nichts. Level/XP, täglicher Bonus, Shop (Räume, Steine, Filz, Tavla, Effekte, Titel, Rahmen) mit 3D-Vorschau. Bestellungen kosten an Geld-Tischen Coins. Freie Tische bleiben kostenlos. |
+| **Kommunikation** | Sprachchat (WebRTC mit TURN), Text-Chat mit Einblendung oben, Schnellsprüche, Emote-Rad, Augen-Signale |
+| **Fernseher & Musik** | YouTube/Twitch synchron für den Tisch, Radio, eigene Musik. Musik am Tisch standardmäßig aus. |
+| **Accounts** | Registrierung/Login, Freunde, dauerhafte Statistik und Rangliste pro Spiel (Supabase) |
+| **Handy** | Nur Querformat, Touch-Steuerung, Sparmodus (30 fps, keine Stadt/Rauch), Musik anderer Apps läuft weiter (iOS), Audio stoppt im Hintergrund |
+| **Tutorial** | 3 Touren (Menü, Kahvehane, Spiel) auf Deutsch und Türkisch |
+| **Sprachen** | Türkisch und Deutsch |
+
+## Starten (lokal)
+
+```bash
+npm install
+npm run build      # baut den 3D-Client (Vite)
+npm start          # Server auf http://localhost:3000
+```
+
+Ohne Supabase-Zugang läuft der Server mit einer Test-Datenbank im Speicher:
+
+```bash
+cd packages/server
+OKEY_MOCK_DB=1 PORT=3311 npx tsx src/index.ts
+```
+
+Tests und Werkzeuge:
+
+```bash
+npm test                                   # Regel-Engine (66 Tests, vitest)
+npm run simulate -- perisan 42             # 4 Bots spielen ein Spiel
+npx tsx packages/server/scripts/e2e.ts     # Multiplayer-Test gegen laufenden Server
+npx tsc --noEmit -p packages/client        # Typprüfung Client
+```
 
 ## Aufbau
 
 ```
-packages/engine   Regel-Engine (reine Logik, 28 Tests, Bot)
-packages/server   Node-Server: liefert den Client aus + WebSocket-Spielserver
-packages/client   Vite + Three.js: Menü, Editor, 3D-Kahvehane, Tisch-UI
+packages/engine   Regel-Engine: Okey (Standard/101/Perişan, 2–4 Spieler), Pişti, Batak, Tavla, Bots – reine Logik + Tests
+packages/server   Node + ws: liefert den Client aus, WebSocket-Spielserver, Accounts/Wirtschaft über Supabase-RPCs
+packages/client   Vite + Three.js: Menü, Editor, 3D-Kahvehane, Tisch-UI, Shop, Tutorial
 ```
 
-```bash
-npm test                                   # Regel-Tests
-npm run simulate -- perisan 42             # 4 Bots spielen ein Spiel
-npx tsx packages/server/scripts/e2e.ts     # Multiplayer-Test gegen laufenden Server
-```
+Mehr Details zu Dateien, Datenbank und Konventionen: [`AGENTS.md`](AGENTS.md).
 
-Das vollständige Konzept steht im Dokument „Okey Kahvehane – Spielkonzept“.
+## Online stellen (Render)
+
+`render.yaml` beschreibt den Dienst (Node, `npm install && npm run build`, `npm start`, Health-Check `/health`).
+Benötigte Umgebungsvariablen auf Render (Werte nie ins Repo):
+
+| Variable | Zweck |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_KEY` | Accounts, Statistik, Wirtschaft, exklusive Figuren |
+| `TURN_HOST`, `TURN_USERNAME`, `TURN_CREDENTIAL` | TURN-Server für den Sprachchat |
+| `METERED_APP`, `METERED_API_KEY` | alternativer TURN-Zugang (Metered) |
+| `OKEY_SECRET` | optional: Server-Geheimnis für Coin-Buchungen |
+
+## Credits
+
+Alle fremden Modelle, Texturen und Stimmen stehen im Spiel unter **Menü → © Credits** (Quelle: `packages/client/src/models.ts`, `CREDITS`).
+Unter anderem: Quaternius (CC0), Sketchfab-Autoren (CC BY), CGTrader (Royalty Free), ElevenLabs-Stimmen, Avaturn.
