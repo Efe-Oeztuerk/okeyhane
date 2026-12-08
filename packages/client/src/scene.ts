@@ -10,6 +10,8 @@ import { tileMesh } from './tileArt.ts';
 import { cardMesh, setCardUploader, type PCard } from './cardArt.ts';
 import * as D from './decor.ts';
 import { nameLook } from './shopData.ts';
+import { mergeStatic, mergeChildren, collectRefs } from './batching.ts';
+import { GFX, FpsGuard } from './graphics.ts';
 import { buildRoomTheme, ROOM_IDS, type RoomTheme } from './rooms.ts';
 import { Seaside } from './seaside.ts';
 import { makeDrink } from './drinks.ts';
@@ -51,10 +53,12 @@ export const SPOTS = [
 export const TAVLA_SPOT = 4;
 /** Grafik „niedrig“ beim Laden (Lichter, Gäste, Außenwelt werden dann sparsamer gebaut) */
 /** Sparmodus (Handy wird sonst warm) – schließt „niedrig“ mit ein */
-const ECO = settings.quality === 'eco';
-const LOW = settings.quality !== 'high';
+const ECO = GFX.eco;
+const LOW = GFX.low;
 /** Grund-Auflösung je Grafikstufe */
-const basePR = () => Math.min(devicePixelRatio, settings.quality === 'high' ? 2 : settings.quality === 'eco' ? 0.85 : 1);
+/** Renderauflösung: Deckel der Stufe × Faktor des FPS-Wächters */
+let prScale = 1;
+const basePR = () => Math.max(0.6, Math.min(devicePixelRatio, GFX.prCap) * prScale);
 /** Bestellbares beim Çaycı (rein kosmetisch) */
 export const ORDER_ITEMS = ['cay', 'kahve', 'kuruyemis', 'su', 'icecek', 'oralet', 'sahlep'] as const;
 /** Dosen in /models/items/drinks.glb (Reihenfolge = variant vom Server) */
@@ -200,12 +204,14 @@ export class World {
     return this.hoverChair;
   }
   private visual: GameVisual | null = null;
+  fpsGuard!: FpsGuard;
+  private shadowsOff = false;
 
   constructor(private container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: !ECO, alpha: true, powerPreference: ECO ? 'low-power' : 'default' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: GFX.antialias, alpha: true, powerPreference: GFX.high ? 'high-performance' : ECO ? 'low-power' : 'default' });
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.shadowMap.enabled = settings.quality === 'high';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = GFX.high;
+    this.renderer.shadowMap.type = GFX.ultra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setPixelRatio(basePR());
@@ -216,8 +222,10 @@ export class World {
     container.append(this.css.domElement, this.renderer.domElement);
 
 
+    this.scene.add(this.flowers);
     this.buildRoom();
     this.buildGarden();
+    mergeStatic(this.flowers, { bySignature: true });
     SPOTS.forEach((_, i) => this.buildTable(i));
     this.buildNpcs();
     this.scene.add(this.tableRoot);
@@ -225,9 +233,10 @@ export class World {
     for (let s = 0; s < 4; s++) this.buildSehpa(s);
     this.buildZones();
     this.applyTimeOfDay();
+    this.batchScene();
     onSettings(() => {
       this.applyTimeOfDay();
-      this.renderer.shadowMap.enabled = settings.quality === 'high';
+      this.renderer.shadowMap.enabled = GFX.high && !this.shadowsOff;
     });
 
     addEventListener('resize', () => this.resize());
@@ -238,13 +247,36 @@ export class World {
     [300, 1500].forEach((ms) => setTimeout(() => this.resize(), ms));
     this.resize();
     this.bindInput();
-    // Sparmodus: höchstens 30 Bilder pro Sekunde
+    // Bildrate-Deckel (Sparmodus 30 fps) + FPS-Wächter (senkt Auflösung/Stufe bei dauerhaft niedrigen FPS)
+    this.fpsGuard = new FpsGuard(
+      (scale) => {
+        prScale = scale;
+        this.renderer.setPixelRatio(basePR());
+        // unter 85 % zuerst die Schatten opfern
+        if (scale < 0.85 && this.renderer.shadowMap.enabled) {
+          this.shadowsOff = true;
+          this.renderer.shadowMap.enabled = false;
+        }
+      },
+      (t) => console.info('[Grafik] Stufe für nächsten Start gesenkt auf', t),
+    );
     let last = 0;
+    const minDt = GFX.fpsCap === 30 ? 31 : 0;
     this.renderer.setAnimationLoop((now: number) => {
-      if (ECO && now - last < 31) return;
+      if (minDt && now - last < minDt) return;
       last = now;
+      this.fpsGuard.tick(now);
       this.frame();
     });
+  }
+
+  /**
+   * Statische Einzelteile direkt an der Szene (Wände, Leisten, Deko …) zusammenfassen.
+   * Alles, was die Welt später noch anfasst (in Feldern gespeicherte Objekte/Materialien), bleibt einzeln.
+   */
+  private batchScene() {
+    const n = mergeChildren(this.scene, collectRefs(this));
+    console.info('[Grafik] Szene zusammengefasst:', n, 'Meshes gespart');
   }
 
   // ------------------------------------------------------------ Raum
@@ -327,7 +359,7 @@ export class World {
       const sill = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 2.6), new THREE.MeshStandardMaterial({ color: '#4a2e1a' }));
       sill.position.set(w / 2 - 0.15, 1.08, wz);
       this.scene.add(sill);
-      for (const dz of [-0.8, 0.85]) this.scene.add(this.flowerPot(new THREE.Vector3(w / 2 - 0.16, 1.1, wz + dz), 0.11));
+      for (const dz of [-0.8, 0.85]) this.flowers.add(this.flowerPot(new THREE.Vector3(w / 2 - 0.16, 1.1, wz + dz), 0.11));
     }
 
     // Schild über der Theke
@@ -457,7 +489,7 @@ export class World {
       const l = new THREE.PointLight('#ffcf8a', 2.2, LOW ? 9 : 7, 1.6);
       l.position.set(x + 0.6, ROOM.h - 1.3, z);
       l.castShadow = x === 0 && z === 0;
-      if (l.castShadow) l.shadow.mapSize.set(1024, 1024);
+      if (l.castShadow) l.shadow.mapSize.set(GFX.shadowSize, GFX.shadowSize);
       this.scene.add(l);
       this.lamps.push(l);
       this.classic.lampLights.push(l);
@@ -576,6 +608,8 @@ export class World {
   }
 
   private bulbs: THREE.Mesh[] = [];
+  /** alle Blumentöpfe/-kästen (werden nach dem Aufbau zusammengefasst) */
+  private flowers = new THREE.Group();
   private sun!: THREE.DirectionalLight;
   private skyDome!: THREE.Mesh;
   private houses: THREE.Mesh[] = [];
@@ -596,11 +630,16 @@ export class World {
       this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
       this.scene.add(this.seaside.group);
     }
-    if (this.seaside) this.seaside.group.visible = sea;
+    if (this.seaside && !sea) {
+      // Bosporus nicht gebraucht → freigeben
+      this.scene.remove(this.seaside.group);
+      disposeTree(this.seaside.group);
+      this.seaside = null;
+    }
     this.city?.setStreet(!sea);
     for (const o of this.farStreet) o.visible = !sea;
     if (th?.rain && !this.rain && !ECO) {
-      const n = LOW ? 500 : 1200;
+      const n = Math.round(1100 * GFX.particles);
       const pos = new Float32Array(n * 6);
       for (let i = 0; i < n; i++) {
         const x = (Math.random() - 0.5) * 30,
@@ -720,7 +759,7 @@ export class World {
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n - 0.5;
         const p = new THREE.Vector3(x + (lx > lz ? t * lx : 0), 0.62, zz + (lz > lx ? t * lz : 0));
-        this.scene.add(this.flowerPot(p, 0.13, true));
+        this.flowers.add(this.flowerPot(p, 0.13, true));
       }
     };
     planter(-(w / 2 + 1.0) / 2 - 0.25, z1 - 0.2, w / 2 - 1.2, 0.4);
@@ -1085,6 +1124,7 @@ export class World {
     back.position.set(0, 0.85, -0.19);
     g.add(back);
     g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+    mergeStatic(g, { bySignature: true });
     return g;
   }
 
@@ -1156,7 +1196,7 @@ export class World {
         const gi = ti * 2 + k;
         const guests = ['TeacherM', 'Businessman', 'TeacherF', 'Worker', 'StudentM', 'Mechanic', 'StudentF', 'Engineer'];
         const spec = this.randomSpec(gi + 3);
-        if (gi % 2 === 0 && settings.quality !== 'low') Object.assign(spec, { style: 'real', realBase: guests[(gi / 2) % guests.length] });
+        if (gi % 2 === 0 && (GFX.high || GFX.medium)) Object.assign(spec, { style: 'real', realBase: guests[(gi / 2) % guests.length] });
         const a = new Avatar3D(spec, '', { showName: false });
         a.root.position.set(sp.x + side * 0.62, 0.45, sp.z);
         facing(a.root, side, 0);
@@ -1169,7 +1209,7 @@ export class World {
     // Çaycı
     this.cayci = new Avatar3D(
       // Ahmet: „hoch“ = Avaturn-Figur, „niedrig“ = leichter Cartoon-Çaycı
-      { ...this.randomSpec(11), shirt: 'gomlek', shirtColor: '#f2efe6', hat: 'none', mustache: 'thick', accessory: 'none', ...(settings.quality === 'high' ? { style: 'real' as const, realBase: 'ahmet' } : {}) },
+      { ...this.randomSpec(11), shirt: 'gomlek', shirtColor: '#f2efe6', hat: 'none', mustache: 'thick', accessory: 'none', ...(GFX.high ? { style: 'real' as const, realBase: 'ahmet' } : {}) },
       'Ahmet',
       { showName: true, standing: true },
     );
@@ -1297,7 +1337,12 @@ export class World {
     this.roomNow = want;
     const c = this.classic;
     if (!this.classicMats) this.classicMats = { floor: c.floor!.material as THREE.Material, wall: c.walls[0].material as THREE.Material, ceil: c.ceil!.material as THREE.Material };
-    if (this.theme) this.scene.remove(this.theme.group);
+    if (this.theme) {
+      this.scene.remove(this.theme.group);
+      // nicht benötigte Welt aus dem Speicher werfen
+      for (const [k, v] of this.themes) if (v === this.theme) this.themes.delete(k);
+      disposeTree(this.theme.group, [this.theme.floorMat, this.theme.wallMat, this.theme.ceilMat]);
+    }
     let th: RoomTheme | null = null;
     if (want !== 'classic') {
       th = this.themes.get(want) ?? null;
@@ -1448,7 +1493,7 @@ export class World {
 
   puff(pos: THREE.Vector3, n = 10, dir?: THREE.Vector3, amount = 1) {
     if (!settings.smoke) return;
-    if (ECO) n = Math.max(1, Math.ceil(n / 3));
+    n = Math.max(1, Math.round(n * Math.min(1, GFX.particles)));
     for (let i = 0; i < n; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wispTex, color: '#efeae2', transparent: true, depthWrite: false, opacity: 0, rotation: Math.random() * Math.PI * 2 }));
       s.userData.spin = (Math.random() - 0.5) * 0.6;
@@ -2321,7 +2366,7 @@ export class World {
   /** Pişti-Tisch: Mitte (Stapel), Talon, gestochene Karten, Handkarten der anderen (Rückseiten) */
   /** Pişti: höhere Renderauflösung, damit die Karten auf dem Handy scharf sind (Szene ist ohne Steine leicht) */
   sharpCards(on: boolean) {
-    const pr = on ? Math.min(devicePixelRatio, settings.quality === 'high' ? 2.5 : ECO ? 1.25 : 1.75) : basePR();
+    const pr = on ? Math.min(devicePixelRatio, GFX.high ? 2.5 : ECO ? 1.25 : 1.75) : basePR();
     if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) {
       this.renderer.setPixelRatio(pr);
       this.resize();
@@ -4366,3 +4411,19 @@ function walnutTex() {
   return walnutT;
 }
 
+/** Geometrien, Materialien und Texturen eines Teilbaums freigeben */
+function disposeTree(root: THREE.Object3D, extra: (THREE.Material | undefined)[] = []) {
+  const mats = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    const mm = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(mm)) mm.forEach((x) => mats.add(x));
+    else if (mm) mats.add(mm);
+  });
+  for (const e of extra) if (e) mats.add(e);
+  for (const m of mats) {
+    for (const v of Object.values(m)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose();
+    m.dispose();
+  }
+}

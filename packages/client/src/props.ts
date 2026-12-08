@@ -1,6 +1,7 @@
 // Detaillierte Requisiten (selbst modelliert, gehören komplett zum Spiel)
 
 import * as THREE from 'three';
+import { mergeStatic } from './batching.ts';
 import { placeModel } from './models.ts';
 
 export type ShishaStyle = 'classic' | 'gold' | 'crystal' | 'ruby' | 'emerald' | 'black' | 'saray' | 'usta' | 'sultan';
@@ -179,6 +180,8 @@ export function makeShisha(style: ShishaStyle = 'classic'): THREE.Group {
   cap.position.y = 0.79;
   g.add(cap);
   g.userData.isShisha = true;
+  // 30 Einzelteile → wenige Meshes (Kohlen bleiben einzeln, sie glimmen)
+  mergeStatic(g, { bySignature: true });
   return g;
 }
 

@@ -2,6 +2,7 @@
 
 import { RealBody } from './realbody.ts';
 import * as THREE from 'three';
+import { batchTree } from './batching.ts';
 import type { Avatar } from '../../server/src/protocol.ts';
 
 // ------------------------------------------------------------------ Materialien & Texturen
@@ -1280,6 +1281,9 @@ export class Avatar3D {
       this.real = new RealBody(a);
       this.root.add(this.real.group);
       this.name.position.y = 1.24;
+    } else {
+      // Comic-Figur: starre Teile je Gelenk zusammenfassen (viel weniger Zeichenaufrufe)
+      batchTree(this.root, this);
     }
   }
 

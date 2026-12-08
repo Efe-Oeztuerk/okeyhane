@@ -944,3 +944,4 @@ body.phone .mm-trow .w-mini, body.phone .mm-trow .mm-seats { display: none; }
   .menu.mm { grid-template-columns: 1fr; overflow-y: auto; }
   .mm-main { padding: 10px; }
 }
+.fps-meter { position: fixed; top: max(4px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60; font: 600 11px Inter, sans-serif; background: rgba(0,0,0,.6); color: #9fef9f; padding: 2px 8px; border-radius: 8px; pointer-events: none; }

@@ -5,6 +5,7 @@ import { initEconomy, wallet, walletBar, openShop, openMoneyTable, shopError, OR
 import { coins } from './shopData.ts';
 import { maybeTour, runTour, resetTours } from './tutorial.ts';
 import { buildMainMenu } from './mainmenu.ts';
+import { GFX, TIER_NAMES, detectTier, resetAutoTier } from './graphics.ts';
 import './style.css';
 import type { Tile, OkeyIdentity } from '@okeyhane/engine';
 import type { Avatar, MediaState, PlayerInfo } from '../../server/src/protocol.ts';
@@ -1068,10 +1069,15 @@ function openSettings() {
       h('div', { class: 'muted small' }, de ? 'An: Spielgeräusche folgen dem Lautlos-Schalter. Beim Sprechen ins Mikro pausiert iPhone andere Musik immer.' : 'Açık: oyun sesleri sessiz düğmesine uyar. Mikrofon açıkken iPhone diğer müziği her zaman durdurur.'),
       TAB('sound', de ? '🔊 Ton' : '🔊 Ses'),
       select('quality', t('quality'), [
-        ['high', 'High'],
-        ['low', 'Low'],
-        ['eco', getLang() === 'de' ? '🔋 Sparmodus (Handy wird nicht heiß)' : '🔋 Tasarruf modu (telefon ısınmaz)'],
-      ], () => toast(getLang() === 'de' ? 'Lichter, Gäste und Außenwelt ändern sich nach dem Neuladen der Seite' : 'Işıklar, misafirler ve dış dünya sayfa yenilenince değişir')),
+        ['auto', (de ? '✨ Automatisch – erkannt: ' : '✨ Otomatik – algılanan: ') + TIER_NAMES[detectTier()][de ? 0 : 1]],
+        ['ultra', 'Ultra (' + (de ? 'starker PC' : 'güçlü PC') + ')'],
+        ['high', de ? 'Hoch (PC/Laptop)' : 'Yüksek (PC/laptop)'],
+        ['medium', de ? 'Mittel (iPad, schwacher Laptop)' : 'Orta (iPad, zayıf laptop)'],
+        ['low', de ? 'Niedrig (Handy)' : 'Düşük (telefon)'],
+        ['eco', de ? '🔋 Sparmodus (Handy wird nicht heiß)' : '🔋 Tasarruf modu (telefon ısınmaz)'],
+      ], () => (resetAutoTier(), toast(de ? 'Wird nach dem Neuladen der Seite vollständig übernommen' : 'Sayfa yenilenince tamamen uygulanır'))),
+      check('showFps', de ? 'FPS anzeigen' : 'FPS göster'),
+      h('div', { class: 'muted small' }, (de ? 'Aktuell: ' : 'Şu an: ') + TIER_NAMES[GFX.tier][de ? 0 : 1] + (de ? ' · Automatisch senkt die Grafik selbst, wenn das Spiel ruckelt.' : ' · Otomatik, oyun takılırsa grafiği kendisi düşürür.')),
       select('timeOfDay', t('timeOfDay'), [
         ['auto', t('auto')],
         ['day', '☀️'],
@@ -3847,6 +3853,15 @@ onWallet(() => {
     if (bar && !bar.firstChild && wallet) bar.append(walletBar());
   }
 });
+// FPS-Anzeige (Einstellungen → Grafik)
+{
+  const el = h('div', { class: 'fps-meter' });
+  document.body.append(el);
+  setInterval(() => {
+    el.style.display = settings.showFps ? '' : 'none';
+    if (settings.showFps) el.textContent = `${world.fpsGuard?.live ?? 0} FPS · ${TIER_NAMES[GFX.tier][0]}`;
+  }, 1000);
+}
 (window as any).__okey = { world, send, istaka, bgm, get state() { return st; }, get table() { return table; } };
 
 // Sicherheitsnetz: zurück in der App → hängengebliebene, schwebende Steine/Karten entfernen

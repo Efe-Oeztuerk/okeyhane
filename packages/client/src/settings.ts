@@ -18,7 +18,10 @@ export interface Settings {
   uiInset: number;
   smoke: boolean;
   /** eco = Sparmodus: 30 FPS, geringere Auflösung, keine Stadt/Autos/Gäste/Tauben/Deko-Rauch */
-  quality: 'eco' | 'low' | 'high';
+  /** auto = nach Gerät + FPS; sonst feste Stufe */
+  quality: 'auto' | 'ultra' | 'high' | 'medium' | 'low' | 'eco';
+  /** FPS-Anzeige oben */
+  showFps: boolean;
   timeOfDay: 'auto' | 'day' | 'evening' | 'night';
   tvMode: 'table' | 'off' | 'own';
   /** eigenes Fernsehprogramm (nur man selbst sieht es) */
@@ -169,7 +172,8 @@ const defaults: Settings = {
   mixAudio: true,
   uiInset: 0,
   smoke: true,
-  quality: 'high',
+  quality: 'auto',
+  showFps: false,
   timeOfDay: 'auto',
   tvMode: 'table',
   ownTvUrl: '',
@@ -196,7 +200,6 @@ const defaults: Settings = {
 /** Touchgerät (Handy/Tablet) */
 export const isTouch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1);
 if (isTouch) {
-  defaults.quality = 'low';
   defaults.hudCompact = true;
   defaults.hideChat = true;
 }
@@ -219,7 +222,9 @@ if ((stored.v ?? 1) < 4) {
 if ((stored.v ?? 1) < 5 && !settings.touchBtns.includes('mic')) settings.touchBtns = [...settings.touchBtns, 'mic'];
 // v6: Radio/Musik am Tisch standardmäßig aus
 if ((stored.v ?? 1) < 6) settings.radioStation = 'off';
-(settings as any).v = 6;
+// v7: Grafik automatisch (Gerät + FPS), wer nie etwas geändert hat, bekommt „auto“
+if ((stored.v ?? 1) < 7 && (stored.quality === undefined || stored.quality === (isTouch ? 'low' : 'high'))) settings.quality = 'auto';
+(settings as any).v = 7;
 const listeners = new Set<() => void>();
 
 export function saveSettings() {

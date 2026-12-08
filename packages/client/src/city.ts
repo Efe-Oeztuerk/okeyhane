@@ -2,6 +2,7 @@
 // Läden, Balkonen, Bäume, Ampel, fahrende Autos, Sonne/Mond mit Sternen.
 
 import * as THREE from 'three';
+import { mergeStatic } from './batching.ts';
 import * as D from './decor.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -352,6 +353,9 @@ export class City {
     sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 0.6, fog: false, transparent: true, opacity: 0 }));
     G.add(this.stars);
+    // statische Stadt zu wenigen Meshes zusammenfassen (Sonne/Mond/Sterne/Autos bleiben einzeln)
+    const keep = new Set<THREE.Object3D>([this.sunDisc, this.moonDisc, this.stars, ...this.cars.map((c) => c.g)]);
+    mergeStatic(G, { bySignature: true, keep: (o) => keep.has(o) });
     this.setMode('day', 13);
     void this.loadCars();
   }
