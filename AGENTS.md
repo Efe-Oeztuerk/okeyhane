@@ -6,7 +6,7 @@ Diese Datei erklärt, wie das Projekt aufgebaut ist und welche Regeln gelten. St
 - **Sprache:** Kommunikation mit dem Besitzer, Commit-Nachrichten und UI-Texte auf **Deutsch**; UI ist zweisprachig (Türkisch/Deutsch, Muster `'Türkisch · Deutsch'` oder `i18n.ts`).
 - **Keine Geheimnisse ins Repo.** Zugangsdaten (Supabase, TURN, Metered) liegen nur als Umgebungsvariablen auf Render. Nie Werte in Code, Commits oder Doku schreiben.
 - **Assets:** keine Käufe; fremde Modelle nur mit passender Lizenz und Eintrag in `CREDITS` (`packages/client/src/models.ts`). Keine Ähnlichkeit zu echten Personen.
-- **Handy-Leistung zuerst:** neue Effekte sparsam (keine zusätzlichen Lichter, InstancedMesh, Canvas-Texturen statt Downloads), im Sparmodus (`ECO`) und bei niedriger Grafik (`LOW`) abschalten.
+- **Handy-Leistung zuerst:** neue Effekte sparsam (keine zusätzlichen Lichter, InstancedMesh, Canvas-Texturen statt Downloads); Stufen über `GFX` aus `graphics.ts` abfragen (`GFX.high`, `GFX.low`, `GFX.eco`, `GFX.particles`). Statische Deko mit `mergeStatic` zusammenfassen.
 - **Freie Tische bleiben kostenlos.** Alles mit Coins gilt nur an Geld-Tischen.
 - `main` wird von Render automatisch deployt – nur Lauffähiges pushen (`npm run build` + Typprüfung).
 
@@ -29,9 +29,13 @@ packages/server/src
 packages/server/exclusive   verschlüsselte GLBs (AES-256-GCM: iv | tag | ciphertext)
 
 packages/client/src
-  main.ts       Menü, Lobby, Tisch-UI, Einstellungen, Chat (größte Datei)
+  main.ts       Lobby, Tisch-UI, Einstellungen, Chat (größte Datei)
+  mainmenu.ts   Hauptmenü (Navigation, Spielauswahl, Welten-/Tischübersicht)
+  graphics.ts   Grafikstufen, Geräteerkennung, FPS-Wächter (GFX.*)
+  batching.ts   statische Meshes zusammenfassen (mergeStatic, batchTree)
   scene.ts      3D-Welt: Kahvehane, Garten, Tische, Kamera, Tageszeit, setRoom(), Außenwelt
-  rooms.ts      Raum-Themen (Eski, Gece, Modern, Boğaz) + Einbindung von deluxe.ts
+  rooms.ts      Welten-Themen (Eski, Gece, Modern, Boğaz, Bahçe, VIP=room_deluxe); outdoor-Welten blenden shellRoom/shellGarden aus
+  bahce.ts      Bahçe-Garten mit Mangal · deluxe.ts: VIP-Salon + Aquarium
   seaside.ts    Bosporus-Außenwelt für Boğaz · city.ts: 3D-Stadt (setStreet an/aus)
   avatar.ts     Comic-Figuren, Namensschild · realbody.ts: realistische Figuren
   realextras.ts Zubehör realistischer Figuren (Mützen, Brillen, Bart, Schmuck)

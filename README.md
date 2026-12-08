@@ -25,14 +25,15 @@ Freie Plätze füllen Bots. Der Tischbesitzer stellt die Regeln ein, alle sehen 
 | Bereich | Funktionen |
 |---|---|
 | **Kahvehane** | Ego-/Third-Person, Laufen (WASD, Joystick, Controller), Garten mit Platane und Lichterkette, echte 3D-Stadt mit Autos und Ampeln, Tageszeit mit Sonne/Mond/Sternen, Fernseher, Nargile mit Rauch, NPC-Gäste, Ahmet bringt Bestellungen |
-| **Räume (Shop)** | Klassisch · Eski · Gece (immer Nacht, Regen) · Modern · Boğaz (Bosporus-Promenade mit Meer, Fähre, Brücke) · Deluxe (Marmor, Kronleuchter, Aquarium, Riesenbildschirm). Der Raum des Tischbesitzers gilt für alle am Tisch. |
+| **Welten (Shop)** | Klassisch · Eski · Gece (immer Nacht, Regen) · Modern · Bahçe (Villengarten mit Meerblick, Kameriye, Pool, Mangal, Adana-Kebap) · Boğaz (Bosporus, Aquarium) · VIP-Salon (Nussbaum, Leder, Marmor, Aquarium). Die Welt des Tischbesitzers gilt für alle am Tisch. |
 | **Charakter** | Comic-Figur oder realistische Figur. Realistisch: Körper, Hautton, Frisur, Bart, Schnurrbart, Körperbau, Kleidung/Farben, Kasket/Takke/Bere/Fes, Brillen, Schmuck, Zigarre/Zahnstocher, Berufsfiguren. Dazu 7 Stimmen mit Hörprobe. Account-exklusive Figuren (verschlüsselt). |
 | **Tisch** | Privat/öffentlich, 5-stelliger Code, Lobby-Liste, Zuschauer, Kick, Tischbesitz abgeben, Revanche, Bot-Platz übernehmen |
 | **Spielgeld** | Geld-Tische (nur Okey, nur mit Account): Einsatz 1k–100k, 5 % Rake, Bots zahlen nichts. Level/XP, täglicher Bonus, Shop (Räume, Steine, Filz, Tavla, Effekte, Titel, Rahmen) mit 3D-Vorschau. Bestellungen kosten an Geld-Tischen Coins. Freie Tische bleiben kostenlos. |
 | **Kommunikation** | Sprachchat (WebRTC mit TURN), Text-Chat mit Einblendung oben, Schnellsprüche, Emote-Rad, Augen-Signale |
 | **Fernseher & Musik** | YouTube/Twitch synchron für den Tisch, Radio, eigene Musik. Musik am Tisch standardmäßig aus. |
 | **Accounts** | Registrierung/Login, Freunde, dauerhafte Statistik und Rangliste pro Spiel (Supabase) |
-| **Handy** | Nur Querformat, Touch-Steuerung, Sparmodus (30 fps, keine Stadt/Rauch), Musik anderer Apps läuft weiter (iOS), Audio stoppt im Hintergrund |
+| **Grafik** | Stufen Ultra/Hoch/Mittel/Niedrig/Spar, automatische Erkennung, FPS-Wächter senkt Qualität bei Rucklern, FPS-Anzeige |
+| **Handy** | Nur Querformat, Touch-Steuerung, Sparmodus (30 fps), Musik anderer Apps läuft weiter (iOS), Audio stoppt im Hintergrund |
 | **Tutorial** | 3 Touren (Menü, Kahvehane, Spiel) auf Deutsch und Türkisch |
 | **Sprachen** | Türkisch und Deutsch |
 

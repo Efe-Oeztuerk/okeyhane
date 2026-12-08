@@ -1,6 +1,6 @@
 # Stand des Projekts
 
-Letzte Aktualisierung: **8. Dezember 2026** · Commit-Historie: `git log --oneline` (über 100 Commits)
+Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie: `git log --oneline` (über 100 Commits)
 
 ## Fertig
 
@@ -19,6 +19,13 @@ Letzte Aktualisierung: **8. Dezember 2026** · Commit-Historie: `git log --oneli
 - [x] Räume als Shop-Artikel: Eski, Gece, Modern, Boğaz, Deluxe (Raum des Tischbesitzers gilt für alle)
 - [x] Außenwelt passt sich an: Boğaz = Bosporus-Promenade mit Meer, Fähre, Brücke, Möwen; Gece = Nacht + Regen
 - [x] Grafikstufen hoch/niedrig + Sparmodus fürs Handy
+
+### Redesign (Dez 2026, siehe docs/REDESIGN.md)
+- [x] Neues Hauptmenü: OYNA, MASALAR, ARKADAŞLAR, KARAKTERİM, MAĞAZA, İSTATİSTİKLER, AYARLAR; Spielauswahl als Karten; Welten-/Tischübersicht mit Vorschaubildern
+- [x] Adaptive Grafik: Ultra/Hoch/Mittel/Niedrig/Spar, Auto-Erkennung, FPS-Wächter, FPS-Anzeige, statische Teile zusammengefasst, Welten werden entladen
+- [x] Bahçe als offener Villengarten mit Meerblick, Kameriye, Pool, Tuğla-Mangal; Adana-Kebap nur dort bestellbar
+- [x] VIP-Okey-Salon (ersetzt Deluxe), Aquarium am Bosporus, Möbel je Welt
+- [x] Charakter-Editor mit drehbarer Vorschau, Kameraansichten, Reitern; Tespih für realistische Figuren
 
 ### Charakter
 - [x] Comic-Figuren mit vielen Optionen
@@ -57,6 +64,12 @@ Letzte Aktualisierung: **8. Dezember 2026** · Commit-Historie: `git log --oneli
 - [ ] Geld verschenken („Gönn“)
 - [ ] Kahvehane-Upgrades
 - [ ] Trinkgeld für Ahmet
+
+**Redesign – offen**
+- [ ] Neue Charaktermodelle (CC0) mit besseren Gesichtern/Händen, Aufstehen/Hinsetzen-Animationen
+- [ ] Spielsteine: Animation beim Aufnehmen/Sortieren, Istaka-Materialien
+- [ ] LOD für entfernte Objekte, komprimierte Texturen (KTX2)
+- [ ] Echte Gerätetests (iPad, Handy, Laptop) mit FPS-Anzeige
 
 **Bekannte Kleinigkeiten**
 - [ ] Gece: Seitennische mit Gassenfenster ist noch hell
