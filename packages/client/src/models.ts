@@ -17,6 +17,16 @@ export function loadModel(name: string): Promise<THREE.Group> {
         if (m.isMesh) {
           m.castShadow = true;
           m.receiveShadow = true;
+          // echtes Glas (Transmission) zwingt three.js zu einem zweiten Durchgang für die ganze Szene
+          // → schon beim Laden durch einfaches durchsichtiges Glas ersetzen
+          for (const mt of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshPhysicalMaterial[]) {
+            if (mt.isMeshPhysicalMaterial && mt.transmission > 0) {
+              mt.transmission = 0;
+              mt.transparent = true;
+              mt.opacity = Math.min(mt.opacity, 0.45);
+              mt.depthWrite = false;
+            }
+          }
         }
       });
       return g.scene;
@@ -72,6 +82,8 @@ export function placeModel(
 
 /** Namensnennung (CC BY 4.0) – wird im Menü unter „Credits“ angezeigt */
 export const CREDITS = [
+  { what: 'Ottoman Turkish House (CC0) – Nachbarhäuser', author: 'Mint', url: 'https://mint.gg' },
+  { what: 'Fototexturen (CC0): Wood Inlaid Stone Wall, Worn Plaster Wall, Yellow Plaster 02, Clay Roof Tiles 02, Weathered Planks, Old Wood Floor, Cobblestone Floor 01, Weathered Plank Siding', author: 'Poly Haven', url: 'https://polyhaven.com' },
   { what: 'Vintage Wooden Serving Tray Table (Royalty Free)', author: '3dfarm (CGTrader)', url: 'https://www.cgtrader.com/free-3d-models/furniture/table/s00044-vintage-wooden-serving-tray-table' },
   { what: '3D Model Backgammon – Tavla (Brett, CC BY 4.0)', author: 'Serhat Siri', url: 'https://sketchfab.com/3d-models/3d-model-backgammon-tavla-d9827b365a4547d58b8099698084f2ab' },
   { what: 'Hookah (Saray)', author: 'NicKravchenko', url: 'https://sketchfab.com/3d-models/hookah-adfa9957e99c469fa8cf8d9252e36707' },

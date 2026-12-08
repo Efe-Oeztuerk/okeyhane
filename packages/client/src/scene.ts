@@ -19,6 +19,7 @@ import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
 import { makeShisha, animateShisha, type ShishaStyle } from './props.ts';
 import { placeModel, loadModel } from './models.ts';
+import { pbr, boxUV, texBox, hipRoof } from './pbr.ts';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const TABLE_Y = 0.74;
@@ -304,24 +305,24 @@ export class World {
   };
   private buildRoom() {
     const { w, d, h } = ROOM;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: D.woodFloor(), roughness: 0.85 }));
+    // alte Dielen, Putzwände und Bretterdecke (Fototexturen, CC0)
+    const floor = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(w, d), 1.8), pbr('old_wood_floor', { tint: '#e8d2b8', rough: 0.8 }));
     this.classic.floor = floor;
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: '#d8c9a8' }));
+    const ceil = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(w, d), 2.2), pbr('weathered_plank_siding', { tint: '#ffffff', rough: 0.9 }));
     ceil.rotation.x = Math.PI / 2;
     ceil.position.y = h;
     this.scene.add(ceil);
     this.classic.ceil = ceil;
     // Holzbalken
     for (let i = -2; i <= 2; i++) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: '#5a3a22' }));
-      beam.position.set(0, h - 0.07, i * 1.8);
+      const beam = texBox(w, 0.16, 0.2, 0, h - 0.08, i * 1.8, pbr('weathered_planks', { tint: '#7a5236', rough: 0.8 }), 1.2);
       this.scene.add(beam);
       this.classic.cat.beams.push(beam);
     }
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
+    const wallMat = pbr('worn_plaster_wall', { tint: '#f6e6c6', normal: 0.4 });
     const tileMat = new THREE.MeshStandardMaterial({ map: D.wallTiles(), roughness: 0.6 });
     const walls: [number, number, number, number][] = [
       [0, -d / 2, 0, w],
@@ -329,7 +330,7 @@ export class World {
       [w / 2, 0, -Math.PI / 2, d],
     ];
     for (const [x, z, ry, len] of walls) {
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(len, h), wallMat);
+      const wall = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(len, h), 2.6), wallMat);
       wall.position.set(x, h / 2, z);
       wall.rotation.y = ry;
       wall.receiveShadow = true;
@@ -549,20 +550,37 @@ export class World {
   }
 
 
-  /** Vorderfront (Süd): Schaufenster, offene Tür, Schild außen */
+  /** Fenster des Obergeschosses (leuchten abends warm) */
+  private facadeGlass: THREE.MeshStandardMaterial | null = null;
+  /**
+   * Vorderfront (Süd) als traditionelles Kahvehane: Natursteinsockel mit Schnitzband, Holzfenster und
+   * Flügeltür, darüber ein vorkragendes Fachwerk-Obergeschoss (Cumba) auf Holzkonsolen und ein
+   * Walmdach mit Tonziegeln. Innenseiten bleiben wie gehabt.
+   */
   private buildFacade() {
     const { w, d, h } = ROOM;
     const z = d / 2;
-    const inner = new THREE.MeshStandardMaterial({ color: '#e6d6b4', roughness: 0.95 });
-    const outer = new THREE.MeshStandardMaterial({ color: '#d8c19a', roughness: 0.95 });
+    const inner = pbr('worn_plaster_wall', { tint: '#f6e6c6', normal: 0.4 });
     const tiles = new THREE.MeshStandardMaterial({ map: D.wallTiles(), roughness: 0.6 });
-    const stone = new THREE.MeshStandardMaterial({ color: '#8d8274', roughness: 1 });
-    const wood = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.6 });
-    const piece = (x0: number, x1: number, y0: number, y1: number, lower = false) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.18), [inner, inner, inner, inner, lower ? stone : outer, lower ? tiles : inner]);
-      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
+    const stone = pbr('wood_inlaid_stone_wall', { tint: '#f2e6d4' });
+    const wood = pbr('weathered_planks', { tint: '#9a6a48', rough: 0.8 });
+    const darkWood = pbr('weathered_planks', { tint: '#6e4a32', rough: 0.75 });
+    const plaster = pbr('yellow_plaster_02', { tint: '#ffffff' });
+    const roofM = pbr('clay_roof_tiles_02', { rough: 0.85 });
+    const add = (m: THREE.Mesh, cast = false) => {
       m.receiveShadow = true;
+      m.castShadow = cast;
       this.scene.add(m);
+      return m;
+    };
+    // Erdgeschoss: Stein außen, Putz/Fliesen innen (Schnitzband läuft oberhalb der Fenster)
+    const piece = (x0: number, x1: number, y0: number, y1: number, lower = false) => {
+      const cx = (x0 + x1) / 2,
+        cy = (y0 + y1) / 2;
+      const geo = boxUV(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.24), 2.4, new THREE.Vector3(cx, cy + 1.25, z));
+      const m = new THREE.Mesh(geo, [stone, stone, stone, stone, stone, lower ? tiles : inner]);
+      m.position.set(cx, cy, z);
+      add(m);
     };
     const W = w / 2;
     piece(-W, -0.7, 0, 0.9, true);
@@ -575,45 +593,130 @@ export class World {
       [5.6, W],
     ])
       piece(a, b, 0.9, 2.35);
-    // Schaufenster
+    // Ecklisenen aus Holz + Sockelstein
+    for (const sx of [-1, 1]) add(texBox(0.22, h, 0.34, sx * (W - 0.11), h / 2, z + 0.02, darkWood, 1.2));
+    // Schaufenster: kräftige Holzrahmen mit Sprossen und Oberlicht, Steinbank davor
     const glass = new THREE.MeshStandardMaterial({ color: '#bcd6e0', transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false });
     for (const cx of [-3.6, 3.6]) {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.45), glass);
       g.position.set(cx, 1.625, z);
       this.scene.add(g);
-      for (let k = 0; k <= 4; k++) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.06), wood);
-        bar.position.set(cx - 2 + k, 1.625, z);
-        this.scene.add(bar);
-      }
-      for (const yy of [0.92, 2.33, 1.95]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(4, 0.05, 0.07), wood);
-        bar.position.set(cx, yy, z);
-        this.scene.add(bar);
-      }
+      // Rahmen außen (Laibung)
+      add(texBox(4.16, 0.1, 0.32, cx, 2.37, z + 0.02, darkWood, 1.2));
+      add(texBox(4.3, 0.09, 0.42, cx, 0.88, z + 0.05, stone, 2.4));
+      for (const sx of [-1, 1]) add(texBox(0.09, 1.5, 0.3, cx + sx * 2.03, 1.625, z + 0.02, darkWood, 1.2));
+      for (let k = 1; k < 4; k++) add(texBox(0.06, 1.45, 0.08, cx - 2 + k, 1.625, z, wood, 1.2));
+      add(texBox(4, 0.06, 0.09, cx, 1.95, z, wood, 1.2));
       // Fensterbrett innen mit Teegläsern
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(4, 0.05, 0.3), wood);
-      sill.position.set(cx, 0.92, z - 0.2);
-      this.scene.add(sill);
+      add(texBox(4, 0.05, 0.3, cx, 0.92, z - 0.2, wood, 1.2));
     }
-    // Tür: offen nach innen geklappt
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.25, 0.06), new THREE.MeshStandardMaterial({ color: '#4a2e1a' }));
-    door.rotation.y = Math.PI / 2;
-    door.position.set(-0.68, 1.125, z - 0.6);
-    this.scene.add(door);
-    const doorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.9), new THREE.MeshStandardMaterial({ color: '#c8dde8', transparent: true, opacity: 0.5 }));
-    doorGlass.rotation.y = Math.PI / 2;
-    doorGlass.position.set(-0.64, 1.6, z - 0.6);
-    this.scene.add(doorGlass);
-    // Schild außen + Laternen
+    // Flügeltür (beide Flügel nach innen offen) mit Rahmen und Oberlicht
+    add(texBox(1.62, 0.14, 0.34, 0, 2.3, z + 0.02, darkWood, 1.2));
+    for (const sx of [-1, 1]) {
+      add(texBox(0.1, 2.3, 0.32, sx * 0.76, 1.15, z + 0.02, darkWood, 1.2));
+      const leaf = new THREE.Group();
+      const panel = texBox(0.68, 2.15, 0.05, sx * -0.34, 1.075, 0, wood, 1.0);
+      leaf.add(panel);
+      // Kassetten
+      for (const py of [0.55, 1.45]) leaf.add(texBox(0.48, 0.6, 0.03, sx * -0.34, py, 0.035, darkWood, 1.0));
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.7, roughness: 0.35 }));
+      knob.position.set(sx * -0.62, 1.05, 0.05);
+      leaf.add(knob);
+      leaf.position.set(sx * 0.7, 0, z - 0.05);
+      leaf.rotation.y = sx * -1.35;
+      this.scene.add(leaf);
+    }
+    // Schild über der Tür + Laternen
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.62), new THREE.MeshStandardMaterial({ map: D.signText('OKEYHANE'), emissive: '#3a1008', emissiveIntensity: 0.5 }));
-    sign.position.set(0, 2.88, z + 0.1);
+    sign.position.set(0, 2.88, z + 0.14);
     this.scene.add(sign);
-    for (const lx of [-1.0, 1.0]) {
+    for (const lx of [-1.15, 1.15]) {
       const lan = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 6), new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ffb050', emissiveIntensity: 0.8 }));
-      lan.position.set(lx, 2.1, z + 0.18);
+      lan.position.set(lx, 2.1, z + 0.24);
       this.scene.add(lan);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.1, 6), new THREE.MeshStandardMaterial({ color: '#2b2a26', metalness: 0.5, roughness: 0.5 }));
+      cap.position.set(lx, 2.26, z + 0.24);
+      this.scene.add(cap);
     }
+
+    // ---------- Obergeschoss (Cumba): kragt 0.7 m über die Front, Fachwerk + Putz
+    const y0 = h + 0.05,
+      y1 = h + 2.85,
+      zf = z + 0.7,
+      zb = -d / 2 - 0.15,
+      X = W + 0.1;
+    const upGeo = boxUV(new THREE.BoxGeometry(2 * X, y1 - y0, zf - zb), 2.0, new THREE.Vector3(0, (y0 + y1) / 2, (zf + zb) / 2));
+    const upper = new THREE.Mesh(upGeo, [plaster, plaster, darkWood, wood, plaster, plaster]);
+    upper.position.set(0, (y0 + y1) / 2, (zf + zb) / 2);
+    add(upper, true);
+    // Balken: Schwelle, Rähm, Brüstungsriegel, Pfosten (vorne und an den Seiten)
+    const fz = zf + 0.04;
+    add(texBox(2 * X + 0.12, 0.26, 0.16, 0, y0 + 0.1, fz, darkWood, 1.2));
+    add(texBox(2 * X + 0.12, 0.2, 0.14, 0, y1 - 0.1, fz, darkWood, 1.2));
+    add(texBox(2 * X, 0.12, 0.1, 0, y0 + 0.75, fz, darkWood, 1.2));
+    const posts = [-X, -4.55, -2.45, -0.35, 0.35, 2.45, 4.55, X];
+    for (const px of posts) add(texBox(0.16, y1 - y0, 0.12, px, (y0 + y1) / 2, fz, darkWood, 1.2));
+    // Andreaskreuze in den Brüstungsfeldern der Außenachsen
+    for (const [a, b] of [
+      [-X, -4.55],
+      [4.55, X],
+    ]) {
+      const len = Math.hypot(b - a, 0.6);
+      for (const s of [-1, 1]) {
+        const br = texBox(len, 0.08, 0.08, (a + b) / 2, y0 + 0.45, fz, darkWood, 1.2);
+        br.rotation.z = s * Math.atan2(0.6, b - a);
+        add(br);
+      }
+    }
+    // Seiten: Pfosten an den Ecken hinten
+    for (const sx of [-1, 1]) add(texBox(0.12, y1 - y0, 0.16, sx * (X + 0.04), (y0 + y1) / 2, zb + 0.1, darkWood, 1.2));
+    // Fenster oben: hohe Holzfenster mit Sprossen und offenen Läden
+    this.facadeGlass = new THREE.MeshStandardMaterial({ color: '#33424a', roughness: 0.15, metalness: 0.1, emissive: '#ffb860', emissiveIntensity: 0 });
+    const winX = [-5.5, -3.5, -1.4, 1.4, 3.5, 5.5];
+    const wy = y0 + 1.5,
+      wh = 1.2,
+      ww = 0.8;
+    for (const x of winX) {
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), this.facadeGlass);
+      gl.position.set(x, wy, zf + 0.01);
+      this.scene.add(gl);
+      add(texBox(ww + 0.16, 0.08, 0.1, x, wy + wh / 2 + 0.04, fz + 0.01, darkWood, 1.2));
+      add(texBox(ww + 0.24, 0.07, 0.16, x, wy - wh / 2 - 0.035, fz + 0.03, darkWood, 1.2));
+      for (const sx of [-1, 1]) add(texBox(0.08, wh, 0.1, x + sx * (ww / 2 + 0.04), wy, fz + 0.01, darkWood, 1.2));
+      add(texBox(0.04, wh, 0.06, x, wy, zf + 0.02, wood, 1.2));
+      add(texBox(ww, 0.04, 0.06, x, wy + 0.18, zf + 0.02, wood, 1.2));
+      // Läden (aufgeklappt an der Wand)
+      for (const sx of [-1, 1]) {
+        const sh = texBox(ww / 2 - 0.02, wh, 0.04, x + sx * (ww * 0.75 + 0.1), wy, fz + 0.03, wood, 0.9);
+        add(sh);
+      }
+    }
+    // Konsolen (Eli böğründe) unter der Auskragung – nicht vor Schild und Fernsehern
+    for (const cx of [-6.3, -4.9, -1.85, 1.85, 4.9, 6.3]) {
+      const brace = texBox(0.12, 0.95, 0.12, cx, h - 0.25, z + 0.38, darkWood, 1.2);
+      brace.rotation.x = -0.72;
+      add(brace);
+      add(texBox(0.12, 0.12, 0.7, cx, h - 0.02, z + 0.38, darkWood, 1.2));
+    }
+    // ---------- Walmdach mit Tonziegeln, Traufe mit Holzuntersicht
+    const ex0 = -X - 0.75,
+      ex1 = X + 0.75,
+      ez0 = zb - 0.6,
+      ez1 = zf + 0.8;
+    const ry = y1 + 0.08;
+    const roof = new THREE.Mesh(hipRoof(ex0, ex1, ez0, ez1, ry, 2.3, 1.6), roofM);
+    add(roof, true);
+    const sof = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(ex1 - ex0, ez1 - ez0), 1.2), wood);
+    sof.rotation.x = Math.PI / 2;
+    sof.position.set(0, ry - 0.01, (ez0 + ez1) / 2);
+    this.scene.add(sof);
+    // Traufbrett
+    add(texBox(ex1 - ex0 + 0.1, 0.16, 0.06, 0, ry - 0.02, ez1 + 0.02, darkWood, 1.2));
+    for (const sx of [-1, 1]) add(texBox(0.06, 0.16, ez1 - ez0, sx * (ex1 + 0.02), ry - 0.02, (ez0 + ez1) / 2, darkWood, 1.2));
+    // Schornstein aus Stein
+    const ch = texBox(0.6, 1.5, 0.6, 3.6, ry + 1.85, -1.2, stone, 2.4);
+    add(ch, true);
+    add(texBox(0.8, 0.08, 0.8, 3.6, ry + 2.64, -1.2, darkWood, 1.2));
   }
 
   private bulbs: THREE.Mesh[] = [];
@@ -677,7 +780,7 @@ export class World {
     const { w } = ROOM;
     const { z0, z1 } = GARDEN;
     const gd = z1 - z0;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, gd), new THREE.MeshStandardMaterial({ map: D.cobble(), roughness: 0.95 }));
+    const floor = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(w, gd), 1.7, new THREE.Vector3(0, -(z0 + gd / 2), 0)), pbr('cobblestone_floor_01', { tint: '#f2ece2' }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0.002, z0 + gd / 2);
     floor.receiveShadow = true;
@@ -689,7 +792,8 @@ export class World {
       this.scene.add(this.city.group);
     } else this.scene.background = new THREE.Color('#2c3442');
     // Straßenlaternen (leuchten abends) + geparkte Autos + Tauben
-    const lampPost = new THREE.MeshStandardMaterial({ color: '#2b2f3a', roughness: 0.5, metalness: 0.4 });
+    // klassische Istanbuler Gusseisen-Laterne: Sockel, schlanker Mast, sechseckige Laterne mit Haube
+    const lampPost = new THREE.MeshStandardMaterial({ color: '#23352c', roughness: 0.55, metalness: 0.45 });
     for (const [lx, lz] of [
       [-5.6, z1 + 0.7],
       [5.6, z1 + 0.7],
@@ -699,21 +803,33 @@ export class World {
       [9.5, z1 + 0.7],
     ]) {
       const g3 = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.2, 10), lampPost);
-      post.position.y = 2.1;
-      const arm = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 6, 16, Math.PI / 2), lampPost);
-      arm.position.set(0.45, 4.2, 0);
-      arm.rotation.z = Math.PI / 2;
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 0.18, 12), lampPost);
-      head.position.set(0.9, 4.18, 0);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffe3a3' }));
-      bulb.position.set(0.9, 4.06, 0);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.7, 8), lampPost);
+      base.position.y = 0.35;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.03, 6, 12), lampPost);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.72;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.9, 8), lampPost);
+      post.position.y = 2.15;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.05, 0.18, 8), lampPost);
+      neck.position.y = 3.65;
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.48, 6), new THREE.MeshBasicMaterial({ color: '#ffe3a3' }));
+      bulb.position.y = 4.0;
+      const frame = new THREE.Group();
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.5, 0.025), lampPost);
+        bar.position.set(Math.cos(a) * 0.19, 4.0, Math.sin(a) * 0.19);
+        frame.add(bar);
+      }
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.26, 6), lampPost);
+      cap.position.y = 4.37;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), lampPost);
+      finial.position.y = 4.54;
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, color: '#ffcf6a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
       glow.scale.setScalar(2.2);
-      glow.position.set(0.9, 4.0, 0);
-      g3.add(post, arm, head, bulb, glow);
+      glow.position.set(0, 4.0, 0);
+      g3.add(base, ring, post, neck, bulb, frame, cap, finial, glow);
       g3.position.set(lx, 0, lz);
-      g3.rotation.y = lz > z1 + 4 ? -Math.PI / 2 : Math.PI / 2;
       this.scene.add(g3);
       if (lz > z1 + 4) this.farStreet.push(g3);
       this.streetGlows.push(glow);
@@ -824,12 +940,50 @@ export class World {
     bench.scale.z = 0.4;
     bench.position.set(0, 0.45, z1 - 1.3);
     this.scene.add(bench);
-    // Markise über dem Eingang
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, 2.2), new THREE.MeshStandardMaterial({ map: D.awning(), side: THREE.DoubleSide, roughness: 0.9 }));
-    aw.position.set(0, 2.82, z0 + 1.0);
-    aw.rotation.x = -Math.PI / 2 + 0.22;
-    this.scene.add(aw);
-    // Lichterkette: Markise → Platane
+    // Weinlaube (Asma) aus Holz statt Markise: Pfosten vorne, Pfetten zur Fassade, Weinlaub obendrauf
+    {
+      const timber = pbr('weathered_planks', { tint: '#8a5e40', rough: 0.85 });
+      const py = 2.72,
+        pz = z0 + 2.15;
+      for (const px of [-w / 2 + 0.55, w / 2 - 0.55]) {
+        const post = texBox(0.14, py, 0.14, px, py / 2, pz, timber, 1.2);
+        post.castShadow = true;
+        this.scene.add(post);
+      }
+      this.scene.add(texBox(w - 0.9, 0.14, 0.12, 0, py + 0.07, pz, timber, 1.2));
+      for (let x = -w / 2 + 0.55; x <= w / 2 - 0.5; x += 1.3) this.scene.add(texBox(0.09, 0.1, pz - z0 + 0.4, x, py + 0.19, (z0 + pz) / 2 + 0.2, timber, 1.2));
+      // Weinlaub als wenige Instanzen (eine Zeichnung)
+      const n = ECO ? 0 : LOW ? 160 : 340;
+      if (n) {
+        const leafM = new THREE.MeshStandardMaterial({ color: '#5d8a3a', roughness: 0.9, emissive: '#1d3a12', emissiveIntensity: 0.3, flatShading: true });
+        leafM.color.set('#ffffff');
+        const vine = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 0), leafM, n);
+        const vc = new THREE.Color();
+        const VG = ['#4f7d32', '#5d8a3a', '#6b9a40', '#43702c', '#7aa648'];
+        const mm = new THREE.Matrix4();
+        let sd = 3;
+        const rr = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+        for (let i = 0; i < n; i++) {
+          const x = (rr() - 0.5) * (w - 1.2);
+          const zz = z0 + 0.4 + rr() * (pz - z0 - 0.2);
+          const sc = 0.6 + rr() * 0.8;
+          mm.compose(new THREE.Vector3(x, py + 0.2 + rr() * 0.16, zz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rr() * 3, rr() * 3, 0)), new THREE.Vector3(sc * 1.5, sc * 0.4, sc * 1.2));
+          vine.setMatrixAt(i, mm);
+          vine.setColorAt(i, vc.set(VG[i % VG.length]));
+        }
+        vine.castShadow = true;
+        this.scene.add(vine);
+        // Trauben hier und da
+        const grapeM = new THREE.MeshStandardMaterial({ color: '#4a2a4f', roughness: 0.5 });
+        for (let i = 0; i < 8; i++) {
+          const gp = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 6), grapeM);
+          gp.rotation.x = Math.PI;
+          gp.position.set(-5 + i * 1.45, py + 0.05, z0 + 0.8 + (i % 3) * 0.45);
+          this.scene.add(gp);
+        }
+      }
+    }
+    // Lichterkette: Weinlaube → Platane
     const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd9a0' });
     const string = (a: THREE.Vector3, b: THREE.Vector3, sag: number) => {
       const pts: THREE.Vector3[] = [];
@@ -851,8 +1005,8 @@ export class World {
     };
     const tree = new THREE.Vector3(0, 3.3, z1 - 1.3);
     for (const sx of [-1, 1]) {
-      string(new THREE.Vector3(sx * (w / 2 - 0.5), 2.5, z0 + 2.0), tree, 0.45);
-      string(new THREE.Vector3(sx * (w / 2 - 0.5), 2.5, z0 + 2.0), new THREE.Vector3(sx * (w / 2 - 0.4), 2.2, z1 - 0.3), 0.3);
+      string(new THREE.Vector3(sx * (w / 2 - 0.55), 2.75, z0 + 2.15), tree, 0.45);
+      string(new THREE.Vector3(sx * (w / 2 - 0.55), 2.75, z0 + 2.15), new THREE.Vector3(sx * (w / 2 - 0.4), 2.2, z1 - 0.3), 0.3);
     }
     for (const sp of SPOTS.slice(2, 4)) {
       if (LOW) break;
@@ -1282,6 +1436,7 @@ export class World {
       m.emissive.set(mode === 'night' ? '#221a10' : '#000000');
       m.needsUpdate = true;
     }
+    if (this.facadeGlass) this.facadeGlass.emissiveIntensity = mode === 'day' ? 0 : mode === 'evening' ? 0.35 : 0.6;
     for (const g of this.streetGlows) g.material.opacity = mode === 'day' ? 0 : mode === 'evening' ? 0.45 : 0.8;
     for (const b of this.streetBulbs) (b.material as THREE.MeshBasicMaterial).color.set(mode === 'day' ? '#d8d2bf' : '#ffe3a3');
     this.sun.intensity = mode === 'day' ? 1.1 : mode === 'evening' ? 0.55 : 0.12;

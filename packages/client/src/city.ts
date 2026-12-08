@@ -1,9 +1,9 @@
-// Echte 3D-Außenwelt um das Kahvehane: Straße mit Gehwegen, Häuserzeilen mit Fenstern,
-// Läden, Balkonen, Bäume, Ampel, fahrende Autos, Sonne/Mond mit Sternen.
+// Echte 3D-Außenwelt um das Kahvehane: Straße mit Gehwegen, altes Viertel mit osmanischen
+// Fachwerkhäusern (Instanzen), Bäume, Ampel, fahrende Autos, Sonne/Mond mit Sternen.
 
 import * as THREE from 'three';
 import { mergeStatic } from './batching.ts';
-import * as D from './decor.ts';
+import { pbr, boxUV } from './pbr.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -18,10 +18,6 @@ function rng(seed: number) {
   };
 }
 
-const FACADES = ['#e8a35c', '#e07a5f', '#f2cc8f', '#d4a5a5', '#c97b63', '#9fb8ad', '#e9c46a', '#cfa07d', '#b5838d', '#e5989b', '#a3b18a', '#d9b8a0'];
-const TOWERS = ['#f4c6c6', '#f7d6e0', '#c9d6f2', '#e8d5f2', '#f6e1c8', '#d5e8f2'];
-const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KUAFÖR', 'LOKANTA', 'BÜFE', 'TERZİ', 'KASAP', 'PASTANE', 'ÇİÇEKÇİ', 'KIRTASİYE'];
-const AWNINGS = ['#c0392b', '#2d6a4f', '#1d4e89', '#e9c46a', '#6d597a', '#d35400'];
 
 const mats = new Map<string, THREE.Material>();
 function std(color: string, rough = 0.95) {
@@ -29,21 +25,6 @@ function std(color: string, rough = 0.95) {
   let m = mats.get(k);
   if (!m) mats.set(k, (m = new THREE.MeshStandardMaterial({ color, roughness: rough })));
   return m as THREE.MeshStandardMaterial;
-}
-
-function stripeTex(color: string) {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 8;
-  const g = c.getContext('2d')!;
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = i % 2 ? '#f4efe4' : color;
-    g.fillRect(i * 8, 0, 8, 8);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
 }
 
 interface Car {
@@ -56,9 +37,10 @@ interface Car {
 
 export class City {
   group = new THREE.Group();
-  private windows!: THREE.InstancedMesh;
-  private litMask: boolean[] = [];
-  private shopGlass: THREE.MeshStandardMaterial[] = [];
+  /** Plätze der osmanischen Häuser (werden nach dem Laden als Instanzen gesetzt) */
+  private houseSlots: { x: number; y: number; z: number; rot: number; sc: number; tint: string }[] = [];
+  /** erleuchtete Fenster (nur abends/nachts sichtbar) */
+  private houseWins: THREE.InstancedMesh | null = null;
   private cars: Car[] = [];
   private sunDisc: THREE.Mesh;
   private moonDisc: THREE.Mesh;
@@ -76,12 +58,12 @@ export class City {
     // low = Grafik „niedrig“: etwas weniger Häuser in der Ferne und weniger Autos
     const r = rng(7);
     const G = this.group;
-    const winM: THREE.Matrix4[] = [];
 
     // ---------- Straße, Bordsteine, Gehwege
     const roadZ0 = z1 + 1.8;
     const roadZ1 = z1 + 8.2;
-    const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(140, roadZ1 - roadZ0), std('#3b3a3c', 1));
+    // Kopfsteinpflaster (Arnavut kaldırımı) statt Asphalt
+    const asphalt = new THREE.Mesh(boxUV(new THREE.PlaneGeometry(140, roadZ1 - roadZ0), 2.2), pbr('cobblestone_floor_01', { tint: '#b8b0a4' }));
     asphalt.rotation.x = -Math.PI / 2;
     asphalt.position.set(0, -0.015, (roadZ0 + roadZ1) / 2);
     asphalt.receiveShadow = true;
@@ -100,14 +82,8 @@ export class City {
       c.position.set(0, 0.06, za === z1 ? zb - 0.09 : za + 0.09);
       G.add(c);
     }
-    // Mittellinie (gestrichelt) + Zebrastreifen
+    // Zebrastreifen
     const paint = new THREE.MeshBasicMaterial({ color: '#e9e4d4' });
-    for (let x = -50; x < 50; x += 4) {
-      const d = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.14), paint);
-      d.rotation.x = -Math.PI / 2;
-      d.position.set(x, 0, (roadZ0 + roadZ1) / 2);
-      G.add(d);
-    }
     for (let i = 0; i < 8; i++) {
       const s = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.6), paint);
       s.rotation.x = -Math.PI / 2;
@@ -120,146 +96,30 @@ export class City {
     ground.position.set(0, -0.04, z1);
     G.add(ground);
 
-    // ---------- Gebäude-Helfer
-    // far = weit weg / kaum sichtbar → ohne Schatten und Kleinteile (spart Leistung)
-    const building = (x: number, z: number, w: number, h: number, d: number, faceDir: 1 | -1, color: string, shop: boolean, rot = 0, far = false) => {
-      const b = new THREE.Group();
-      // leichtes Eigenleuchten, damit die Pastellfarben auch im Schatten freundlich bleiben
-      const bodyM = std(color).clone();
-      bodyM.emissive = new THREE.Color(color).multiplyScalar(0.18);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyM);
-      body.position.y = h / 2;
-      body.castShadow = !far;
-      body.receiveShadow = !far;
-      b.add(body);
-      const trim = std(new THREE.Color(color).multiplyScalar(0.78).getStyle(), 0.9);
-      // Dachgesims + Stockwerksbänder
-      const corn = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3), trim);
-      corn.position.y = h + 0.12;
-      b.add(corn);
-      const floors = Math.max(2, Math.floor(h / 3));
-      const fh = h / floors;
-      const fz = (d / 2) * faceDir;
-      for (let f = 1; f < floors && !far; f++) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.12, 0.1), trim);
-        band.position.set(0, f * fh, fz + 0.03 * faceDir);
-        b.add(band);
-      }
-      // Fenster
-      const cols = Math.max(1, Math.floor((w - 0.6) / 1.5));
-      const startF = shop ? 1 : 0;
-      for (let f = startF; f < floors; f++) {
-        for (let c = 0; c < cols; c++) {
-          const wx = -w / 2 + (w / cols) * (c + 0.5);
-          const wy = f * fh + fh * 0.52;
-          const m = new THREE.Matrix4().compose(new THREE.Vector3(wx, wy, fz + 0.02 * faceDir), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, faceDir < 0 ? Math.PI : 0, 0)), new THREE.Vector3(1, 1, 1));
-          winM.push(new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(rot)).multiply(m));
-          this.litMask.push(r() < 0.38);
-          // Balkon manchmal
-          if (!far && f >= 1 && r() < 0.18) {
-            const slab = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.6), trim);
-            slab.position.set(wx, f * fh + 0.05, fz + 0.3 * faceDir);
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 0.05), std('#2b2b2b', 0.6));
-            rail.position.set(wx, f * fh + 0.35, fz + 0.58 * faceDir);
-            b.add(slab, rail);
-            if (r() < 0.5) {
-              const pot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), std('#3f7d3a'));
-              pot.position.set(wx + 0.4, f * fh + 0.3, fz + 0.35 * faceDir);
-              b.add(pot);
-            }
-          }
-        }
-      }
-      // Laden im Erdgeschoss
-      if (shop) {
-        const glass = new THREE.MeshStandardMaterial({ color: '#2a3a44', roughness: 0.15, metalness: 0.2, emissive: '#000000' });
-        this.shopGlass.push(glass);
-        const sg = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, 2.1), glass);
-        sg.position.set(0, 1.25, fz + 0.02 * faceDir);
-        if (faceDir < 0) sg.rotation.y = Math.PI;
-        b.add(sg);
-        const ac = AWNINGS[Math.floor(r() * AWNINGS.length)];
-        const aw = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.06, 1.1), new THREE.MeshStandardMaterial({ map: stripeTex(ac), roughness: 0.9 }));
-        (aw.material as THREE.MeshStandardMaterial).map!.repeat.set(w, 1);
-        aw.position.set(0, 2.55, fz + 0.5 * faceDir);
-        aw.rotation.x = 0.32 * faceDir;
-        b.add(aw);
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w * 0.7, 3.2), 0.5), new THREE.MeshStandardMaterial({ map: D.signText(SHOPS[Math.floor(r() * SHOPS.length)], '#fff3d6', ac), emissive: '#2a1a0a', emissiveIntensity: 0.3 }));
-        sign.position.set(0, 2.98, fz + 0.03 * faceDir);
-        if (faceDir < 0) sign.rotation.y = Math.PI;
-        b.add(sign);
-      }
-      // Dachaufbauten
-      if (!far && r() < 0.5) {
-        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 10), std('#c9c9c9', 0.5));
-        tank.position.set((r() - 0.5) * (w - 1), h + 0.75, 0);
-        b.add(tank);
-      }
-      if (!far && r() < 0.4) {
-        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 4), std('#333', 0.5));
-        ant.position.set((r() - 0.5) * (w - 1), h + 1.1, (r() - 0.5) * (d - 1));
-        const dish = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.5), std('#e8e8e8', 0.4));
-        dish.rotation.x = Math.PI / 2;
-        dish.position.set(ant.position.x + 0.4, h + 0.5, ant.position.z);
-        b.add(ant, dish);
-      }
-      b.position.set(x, 0, z);
-      b.rotation.y = rot;
-      G.add(b);
+    // ---------- Altes Viertel: osmanische Fachwerkhäuser (ein Modell, als Instanzen = wenige Zeichnungen)
+    const TINTS = ['#ffffff', '#fff3e0', '#f7e8d2', '#ffece4', '#eef1f2', '#f3ead8'];
+    const slot = (x: number, z: number, rot: number, y = 0) => {
+      const sc = 4.6 + r() * 0.5;
+      this.houseSlots.push({ x, y, z, rot, sc, tint: TINTS[Math.floor(r() * TINTS.length)] });
     };
-
-    // ---------- Häuserzeile gegenüber (Front zur Straße = -Z)
-    {
-      let x = low ? -36 : -44;
-      while (x < (low ? 36 : 44)) {
-        const w = 4 + Math.floor(r() * 4);
-        const h = 7 + Math.floor(r() * 8);
-        const xc = x + w / 2;
-        building(xc, z1 + 10 + 4, w, h, 8, -1, FACADES[Math.floor(r() * FACADES.length)], Math.abs(xc) < 30 && r() < 0.7, 0, Math.abs(xc) > 30);
-        x += w + (r() < 0.15 ? 2.5 : 0);
-      }
-    }
-    // ---------- Nachbarhäuser links/rechts vom Kahvehane (Front = +Z, bündig mit der Fassade)
+    // Nachbarn links/rechts, Front etwa bündig mit der vorkragenden Kahvehane-Fassade
     for (const side of [-1, 1]) {
-      let x = cafeHalfW + 0.4;
-      while (x < cafeHalfW + 24) {
-        const w = 4 + Math.floor(r() * 4);
-        const h = 7 + Math.floor(r() * 7);
-        building(side * (x + w / 2), facadeZ - 5, w, h, 10, 1, FACADES[Math.floor(r() * FACADES.length)], x < cafeHalfW + 12 && r() < 0.6, 0, x > cafeHalfW + 12);
-        x += w;
-      }
+      for (let i = 0; i < (low ? 2 : 3); i++) slot(side * (cafeHalfW + 1.0 + 4.3 + i * 8.6), facadeZ + 0.7 - 3.5, 0);
       // Gehweg vor den Nachbarn (bis zur Straße)
       const s = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, z1 - facadeZ), walk);
       s.position.set(side * (cafeHalfW + 20.4), 0.04, (z1 + facadeZ) / 2);
       G.add(s);
     }
-    // ---------- Hochhäuser dahinter (Skyline, pastell)
-    for (let i = 0; i < (low ? 5 : 9); i++) {
-      const w = 8 + r() * 6;
-      const h = 18 + r() * 22;
-      const x = (low ? -44 : -48) + i * (low ? 22 : 12) + r() * 3;
-      if (Math.abs(x + 22) < 8) continue; // Platz für die Moschee
-      building(x, z1 + 30 + r() * 10, w, h, 9, -1, TOWERS[Math.floor(r() * TOWERS.length)], false, 0, true);
-    }
-    // dahinter im Rücken des Kahvehane nur ein paar hohe, die übers Dach schauen
-    for (let i = 0; i < (low ? 2 : 4); i++) {
-      const w = 9 + r() * 6;
-      building(-30 + i * 20 + r() * 3, facadeZ - 28 - r() * 8, w, 24 + r() * 14, 9, 1, TOWERS[Math.floor(r() * TOWERS.length)], false, 0, true);
-    }
-
-    // Fenster als eine einzige Instanz-Mesh (schnell)
-    {
-      const geo = new THREE.PlaneGeometry(0.85, 1.2);
-      const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-      this.windows = new THREE.InstancedMesh(geo, mat, winM.length);
-      winM.forEach((m, i) => this.windows.setMatrixAt(i, m));
-      this.windows.instanceMatrix.needsUpdate = true;
-      G.add(this.windows);
-      // Rahmen
-      const fr = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 1.38, 0.05), std('#f1ece2', 0.8), winM.length);
-      const back = new THREE.Matrix4().makeTranslation(0, 0, -0.03);
-      winM.forEach((m, i) => fr.setMatrixAt(i, m.clone().multiply(back)));
-      G.add(fr);
+    // Häuserzeile gegenüber (Front zur Straße = -Z)
+    const span = low ? 30 : 42;
+    for (let x = -span; x <= span; x += 8.8 + r() * 0.8) slot(x, z1 + 10 + 3.6, Math.PI);
+    // Hang dahinter: Stützmauer + zweite Häuserreihe; Häuser hinter dem Kahvehane
+    if (!low) {
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(110, 2.6, 16), std('#9b8f7c', 1));
+      terrace.position.set(0, 1.3, z1 + 29);
+      G.add(terrace);
+      for (let x = -40; x <= 40; x += 9.6 + r() * 1.2) if (Math.abs(x + 22) > 7) slot(x, z1 + 25, Math.PI + (r() - 0.5) * 0.2, 2.6);
+      for (let x = -30; x <= 30; x += 10 + r() * 2) slot(x, facadeZ - 19 - r() * 3, (r() - 0.5) * 0.3, 1.2);
     }
 
     // ---------- Bäume + Ampeln + Bänke auf den Gehwegen
@@ -358,6 +218,7 @@ export class City {
     mergeStatic(G, { bySignature: true, keep: (o) => keep.has(o) });
     this.setMode('day', 13);
     void this.loadCars();
+    void this.loadHouses();
   }
 
   /** echte Auto-Modelle (low poly cars vol 01, ilkhom23) nachladen und die Platzhalter ersetzen */
@@ -422,6 +283,81 @@ export class City {
     }
   }
 
+  /**
+   * Osmanisches Fachwerkhaus (Mint, CC0) laden und auf alle Plätze verteilen – eine einzige Zeichnung.
+   * Ohne Schattenwurf: sonst würde das Punktlicht über dem Tisch alle Häuser sechsmal mitzeichnen.
+   */
+  private async loadHouses() {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    let gltf;
+    try {
+      gltf = await loader.loadAsync('/models/ottoman_house.glb');
+    } catch {
+      return;
+    }
+    let src: THREE.Mesh | null = null;
+    gltf.scene.traverse((o) => {
+      if (!src && (o as THREE.Mesh).isMesh) src = o as THREE.Mesh;
+    });
+    if (!src) return;
+    const srcMesh = src as THREE.Mesh;
+    srcMesh.updateWorldMatrix(true, false);
+    const geo = srcMesh.geometry.clone().applyMatrix4(srcMesh.matrixWorld);
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    const mat = (srcMesh.material as THREE.MeshStandardMaterial).clone();
+    mat.metalness = 0;
+    mat.roughness = 0.9;
+    const place = (h: (typeof this.houseSlots)[number]) =>
+      new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.y - bb.min.y * h.sc, h.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.rot), new THREE.Vector3(h.sc, h.sc, h.sc));
+    {
+      const list = this.houseSlots;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      const c = new THREE.Color();
+      list.forEach((h, i) => {
+        im.setMatrixAt(i, place(h));
+        im.setColorAt(i, c.set(h.tint));
+      });
+      // kein Schatten empfangen: bei weichen Schatten (VSM) würden die Häuser sonst in die Schattenkarte gezeichnet
+      im.computeBoundingSphere();
+      this.group.add(im);
+    }
+    // Fensterlicht: Lage der Läden im Modell (x, y, z) und Größe
+    const WIN: [number, number, number, number, number][] = [
+      [-0.57, 0.28, 0.54, 0.12, 0.23],
+      [-0.4, 0.28, 0.54, 0.12, 0.23],
+      [-0.16, 0.28, 0.645, 0.12, 0.23],
+      [0.18, 0.28, 0.645, 0.12, 0.23],
+      [0.4, 0.28, 0.54, 0.12, 0.23],
+      [0.57, 0.28, 0.54, 0.12, 0.23],
+      [-0.42, -0.23, 0.445, 0.13, 0.25],
+      [-0.24, -0.23, 0.445, 0.13, 0.25],
+      [0.23, -0.23, 0.445, 0.13, 0.25],
+      [0.42, -0.23, 0.445, 0.13, 0.25],
+    ];
+    const r = rng(11);
+    const mats: THREE.Matrix4[] = [];
+    for (const h of this.houseSlots) {
+      const base = place(h);
+      for (const [x, y, z, w, hh] of WIN) {
+        if (r() > 0.4) continue;
+        mats.push(base.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z + 0.006), new THREE.Quaternion(), new THREE.Vector3(w, hh, 1))));
+      }
+    }
+    if (mats.length) {
+      this.houseWins = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff' }), mats.length);
+      const c = new THREE.Color();
+      mats.forEach((m, i) => {
+        this.houseWins!.setMatrixAt(i, m);
+        this.houseWins!.setColorAt(i, c.set(i % 6 === 0 ? '#ffe6b0' : i % 4 === 0 ? '#f5b25e' : '#ffcf7a'));
+      });
+      this.houseWins.computeBoundingSphere();
+      this.houseWins.visible = this.mode !== 'day';
+      this.group.add(this.houseWins);
+    }
+  }
+
   private makeCar(color: string, taxi: boolean): Car {
     const g = new THREE.Group();
     const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 });
@@ -468,18 +404,7 @@ export class City {
     this.mode = mode;
     const night = mode === 'night';
     const eve = mode === 'evening';
-    // Fenster: tagsüber spiegelnd blau, nachts teils warm erleuchtet
-    const c = new THREE.Color();
-    for (let i = 0; i < this.litMask.length; i++) {
-      if (night || eve) c.set(this.litMask[i] ? (i % 7 === 0 ? '#bfe3ff' : '#ffd98a') : '#1d2533');
-      else c.set(i % 5 === 0 ? '#a9c9dc' : '#7fa3b8');
-      this.windows.setColorAt(i, c);
-    }
-    if (this.windows.instanceColor) this.windows.instanceColor.needsUpdate = true;
-    for (const g of this.shopGlass) {
-      g.emissive.set(night || eve ? '#7a5a2a' : '#000000');
-      g.emissiveIntensity = night ? 0.9 : 0.5;
-    }
+    if (this.houseWins) this.houseWins.visible = night || eve;
     for (const car of this.cars) {
       car.lights[0].color.set(night || eve ? '#fff8d0' : '#d8d2bf');
       car.lights[2].color.set(night || eve ? '#fff8d0' : '#d8d2bf');

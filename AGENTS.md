@@ -32,6 +32,7 @@ packages/client/src
   main.ts       Lobby, Tisch-UI, Einstellungen, Chat (größte Datei)
   mainmenu.ts   Hauptmenü (Navigation, Spielauswahl, Welten-/Tischübersicht)
   graphics.ts   Grafikstufen, Geräteerkennung, FPS-Wächter (GFX.*)
+  pbr.ts        Foto-Texturen (public/tex, Poly Haven CC0): pbr(), boxUV() (Kacheln in Welt-Metern), texBox(), hipRoof()
   batching.ts   statische Meshes zusammenfassen (mergeStatic, batchTree)
   scene.ts      3D-Welt: Kahvehane, Garten, Tische, Kamera, Tageszeit, setRoom(), Außenwelt
   rooms.ts      Welten-Themen (Eski, Gece, Modern, Boğaz, Bahçe, VIP=room_deluxe); outdoor-Welten blenden shellRoom/shellGarden aus
@@ -68,6 +69,8 @@ Für Screenshots eignet sich Puppeteer mit Chrome/SwiftShader; im Client gibt es
 
 ## Konventionen
 - TypeScript strict, ES-Module, Imports mit `.ts`-Endung.
-- Prozedurale Geometrie/Texturen bevorzugt (Canvas-Texturen), Dateien in `public/` als komprimierte GLB/WebP.
+- Prozedurale Geometrie bevorzugt; für realistische Oberflächen die geteilten Foto-Texturen aus `pbr.ts` nutzen (WebP, Farbe ≤1024, Normal 512, Normal-Maps nur ab „mittel“). Dateien in `public/` als komprimierte GLB/WebP.
+- Stil: traditionell türkisch (Naturstein, alter Putz, Holz, Tonziegel). Keine modernen Gebäude oder westlichen Café-Möbel.
+- Kein `transmission`-Glas: es zwingt three.js zu einem zweiten Durchgang für die ganze Szene (`models.ts` ersetzt es beim Laden).
 - Neue Avatar-Felder sind optional, alte Spielstände müssen unverändert aussehen.
 - Commit-Nachrichten: deutsch, erste Zeile = was sich für Spieler ändert.

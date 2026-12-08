@@ -231,7 +231,13 @@ export function cityWindow(mode: 'day' | 'evening' | 'night') {
     for (let i = 0; i < 12; i++) {
       const x = i * 45 - 10;
       const h = 80 + ((i * 37) % 70);
+      // niedrige Altstadthäuser mit Ziegeldach statt Blöcken
       g.fillRect(x, 384 - h, 40, h);
+      g.beginPath();
+      g.moveTo(x - 5, 384 - h);
+      g.lineTo(x + 20, 384 - h - 18);
+      g.lineTo(x + 45, 384 - h);
+      g.fill();
       if (mode !== 'day') {
         g.fillStyle = '#ffd77a';
         for (let k = 0; k < 4; k++) if ((i + k) % 3 === 0) g.fillRect(x + 8 + (k % 2) * 16, 384 - h + 12 + Math.floor(k / 2) * 22, 8, 10);

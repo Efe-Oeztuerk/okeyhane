@@ -24,6 +24,10 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 - [x] Neues Hauptmenü: OYNA, MASALAR, ARKADAŞLAR, KARAKTERİM, MAĞAZA, İSTATİSTİKLER, AYARLAR; Spielauswahl als Karten; Welten-/Tischübersicht mit Vorschaubildern
 - [x] Adaptive Grafik: Ultra/Hoch/Mittel/Niedrig/Spar, Auto-Erkennung, FPS-Wächter, FPS-Anzeige, statische Teile zusammengefasst, Welten werden entladen
 - [x] Bahçe als offener Villengarten mit Meerblick, Kameriye, Pool, Tuğla-Mangal; Adana-Kebap nur dort bestellbar
+- [x] Kahvehane von außen: Natursteinsockel, Holzfenster und Flügeltür, vorkragendes Fachwerk-Obergeschoss auf Konsolen, Walmdach mit Tonziegeln, Weinlaube statt Markise
+- [x] Altes Viertel statt moderner Stadt: osmanische Fachwerkhäuser (CC0-Modell als Instanzen), Kopfsteinpflaster, Gusseisen-Laternen, Fenster leuchten abends
+- [x] Innen: alte Dielen, alter Putz, Bretterdecke (Poly-Haven-Fototexturen, CC0)
+- [x] Leistung: Teeglas mit „Transmission“ verdoppelte alle Zeichnungen → behoben (Zeichenaufrufe im Sitzen etwa halbiert)
 - [x] VIP-Okey-Salon (ersetzt Deluxe), Aquarium am Bosporus, Möbel je Welt
 - [x] Charakter-Editor mit drehbarer Vorschau, Kameraansichten, Reitern; Tespih für realistische Figuren
 
@@ -66,6 +70,8 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 - [ ] Trinkgeld für Ahmet
 
 **Redesign – offen**
+- [ ] Türkische Details innen: Çaydanlık, Kupfer-Cezve, Simit/Baklava, traditionelle Lampen und Wanddeko, Sitzbänke (Sedir)
+- [ ] Boğaz: Yalı-Nachbarn mit Holzfassade, Promenade/Skyline aufwerten
 - [ ] Neue Charaktermodelle (CC0) mit besseren Gesichtern/Händen, Aufstehen/Hinsetzen-Animationen
 - [ ] Spielsteine: Animation beim Aufnehmen/Sortieren, Istaka-Materialien
 - [ ] LOD für entfernte Objekte, komprimierte Texturen (KTX2)
