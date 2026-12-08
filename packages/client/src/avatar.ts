@@ -677,7 +677,8 @@ export class Avatar3D {
   private teaGlass: THREE.Group;
   private hose: THREE.Group;
   private cigarTip: THREE.Mesh | null = null;
-  private name: THREE.Sprite;
+  /** Namensschild */
+  name: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
   private bubbleT = 0;
   private anim: Anim | null = null;
@@ -1440,6 +1441,9 @@ export class Avatar3D {
 
   // ------------------------------------------------------------------ Update
 
+  private glance = 0;
+  private glanceTarget = 0;
+  private glanceT = 3 + Math.random() * 6;
   update(dt: number, frozen = false) {
     if (!frozen) this.time += dt;
     const k = 1 - Math.exp(-dt * 10); // weiches Nachziehen
@@ -1456,7 +1460,16 @@ export class Avatar3D {
     // Zielposen
     const tL: Pose = { ...REST, fx: REST.fx + Math.sin(this.time * 0.7) * 0.03 };
     const tR: Pose = { ...REST, fx: REST.fx + Math.sin(this.time * 0.6 + 1) * 0.03 };
-    const head = { x: Math.sin(this.time * 0.35) * 0.03, y: this.lookYaw + Math.sin(this.time * 0.27) * 0.08, z: 0 };
+    // gelegentlich zur Seite schauen (Blick zu Mitspielern, Fernseher …), weich ein- und ausblenden
+    if (!frozen) {
+      this.glanceT -= dt;
+      if (this.glanceT <= 0) {
+        this.glanceTarget = this.glanceTarget !== 0 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.35);
+        this.glanceT = this.glanceTarget !== 0 ? 1.2 + Math.random() * 1.6 : 5 + Math.random() * 9;
+      }
+      this.glance += (this.glanceTarget - this.glance) * (1 - Math.exp(-dt * 3));
+    }
+    const head = { x: Math.sin(this.time * 0.35) * 0.03 - Math.abs(this.glance) * 0.05, y: this.lookYaw + Math.sin(this.time * 0.27) * 0.06 + this.glance, z: this.glance * -0.08 };
     let showGlass = false;
     let showHose = false;
     let tespihSwing = Math.sin(this.time * 2.2) * 0.25;

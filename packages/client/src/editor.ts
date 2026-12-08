@@ -12,7 +12,7 @@ const bi = (x: string) => {
 import { World } from './scene.ts';
 import { KITS } from './avatar.ts';
 import { REAL_BASES, REAL_HAIR, EXCLUSIVE_BASES, excl } from './realbody.ts';
-import { REAL_FACIAL, REAL_MUSTACHE, REAL_HAT, REAL_GLASSES, REAL_JEWELRY, REAL_PROP, REAL_BUILD } from './realextras.ts';
+import { REAL_FACIAL, REAL_MUSTACHE, REAL_HAT, REAL_GLASSES, REAL_JEWELRY, REAL_PROP, REAL_BUILD, REAL_HAND } from './realextras.ts';
 import type { Profile } from './settings.ts';
 import { VOICES, playPreview, stopPreview } from './voices.ts';
 
@@ -40,7 +40,7 @@ const CLOTH = ['#7a3b2e', '#2f4f6f', '#2d5a3a', '#444444', '#e8e2d4', '#8e1b1b',
 
 export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
   const p: Profile = JSON.parse(JSON.stringify(profile));
-  const root = h('div', { class: 'editor' });
+  const root = h('div', { class: 'editor ed' });
   const previewBox = h('div', { class: 'preview', style: { height: '100%' } });
   const opts = h('div', { class: 'opts' });
   const nameInput = h('input', { value: p.name, maxLength: 20, oninput: () => ((p.name = nameInput.value), refresh()) });
@@ -77,15 +77,39 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
   });
   sig.addEventListener('pointerup', () => (drawing = false));
 
-  const preview = World.preview(previewBox, p.avatar, p.name);
+  const preview = World.preview(previewBox, p.avatar, p.name, { interactive: true });
   const refresh = () => {
     preview.update(p.avatar, p.name || '...');
     build();
   };
 
+  // Kategorien (Reiter) – jede Zeile gehört zu einer Kategorie, gezeigt wird nur der aktive Reiter
+  type Cat = 'body' | 'face' | 'clothes' | 'acc' | 'more';
+  let tab: Cat = 'body';
+  let cur: Cat = 'body';
+  const CATS: [Cat, string, string][] = [
+    ['body', '🧍', 'Figür · Figur'],
+    ['face', '🧔', 'Yüz & saç · Gesicht & Haare'],
+    ['clothes', '👕', 'Kıyafet · Kleidung'],
+    ['acc', '📿', 'Aksesuar · Zubehör'],
+    ['more', '🔊', 'Ses, nargile, imza · Stimme, Nargile, Unterschrift'],
+  ];
+  const tabsBox = h('div', { class: 'ed-tabs' });
+  const paintTabs = () => {
+    tabsBox.innerHTML = '';
+    for (const [id, ic, lbl] of CATS)
+      tabsBox.append(h('button', { class: 'ed-tab' + (tab === id ? ' on' : ''), onclick: () => ((tab = id), build()) }, h('span', {}, ic), h('b', {}, bi(lbl))));
+  };
+  const show = () => cur === tab;
+  const appendRaw = opts.append.bind(opts);
+  (opts as any).append = (...n: any[]) => (show() ? appendRaw(...n) : undefined);
+
   function build() {
+    paintTabs();
     opts.innerHTML = '';
+    cur = 'body';
     opts.append(h('label', {}, t('yourName')), nameInput);
+    cur = 'more';
     // Stimme: antippen = auswählen + kurz reinhören
     opts.append(
       h('label', {}, bi('Ses · Stimme')),
@@ -146,6 +170,7 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
         ),
       );
     const real = p.avatar.style === 'real';
+    cur = 'body';
     chipRow(
       'Tarz · Stil',
       [
@@ -171,32 +196,41 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
         },
       );
       if (base.kind === 'q') {
+        cur = 'face';
         swatchRow('Ten · Hautton', 'realSkin', ['#f6dcc4', '#f1cfb0', '#e6b896', '#dcab84', '#d4a07a', '#c4906a', '#b98058', '#9a6a45', '#7a4f32', '#5a3a24']);
         const hairs = base.fem ? ['long', 'buns', 'buzzedfemale', 'simpleparted', 'none'] : ['simpleparted', 'buzzed', 'long', 'none'];
         chipRow('Saç · Frisur', hairs.map((k) => [k, REAL_HAIR[k]]), p.avatar.realHair ?? hairs[0], (v) => (p.avatar.realHair = v));
         swatchRow(t('char_hairColor'), 'hairColor', HAIR);
+        cur = 'clothes';
         swatchRow(t('char_shirtColor'), 'shirtColor', CLOTH);
         swatchRow('Pantolon · Hose', 'pantsColor', ['#3a342e', '#1a1a1a', '#2f3e5c', '#5a4632', '#6b6b6b', '#e8e2d4', '#2d5a3a']);
       } else {
+        cur = 'clothes';
         opts.append(h('div', { class: 'muted', style: { fontSize: '12px' } }, bi('Bu karakterin kıyafeti sabit. · Diese Figur trägt feste Kleidung.')));
       }
       const xb = EXCLUSIVE_BASES.some((b) => b.id === base.id);
       if (!xb) {
         const rows = (o: Record<string, string>) => Object.entries(o) as [string, string][];
         const A = p.avatar as any;
+        cur = 'body';
         chipRow('Vücut · Körperbau', rows(REAL_BUILD), A.realBuild ?? 'normal', (v) => (A.realBuild = v));
+        cur = 'face';
         if (!base.fem) {
           const fac = rows(REAL_FACIAL).filter(([k]) => base.kind === 'q' || k === 'none' || k === 'goatee');
           chipRow('Sakal · Bart', fac, A.realFacial ?? (A.realBeard ? 'full' : 'none'), (v) => ((A.realFacial = v), (A.realBeard = v === 'full')));
           chipRow('Bıyık · Schnurrbart', rows(REAL_MUSTACHE), A.realMustache ?? 'none', (v) => (A.realMustache = v));
         }
         if (base.kind === 'v') swatchRow(t('char_hairColor'), 'hairColor', HAIR);
+        cur = 'clothes';
         chipRow('Şapka · Kopfbedeckung', rows(REAL_HAT), A.realHat ?? 'none', (v) => (A.realHat = v));
         if (A.realHat && A.realHat !== 'none' && A.realHat !== 'fes') swatchRow('Şapka rengi · Mützenfarbe', 'realHatColor', ['#4a4440', '#2f3e5c', '#1a1a1a', '#5a4632', '#f2efe6', '#7a3b2e', '#2d5a3a']);
+        cur = 'acc';
         chipRow('Gözlük · Brille', rows(REAL_GLASSES), A.realGlasses ?? 'none', (v) => (A.realGlasses = v));
+        chipRow('Elde · In der Hand', rows(REAL_HAND), A.realHand ?? 'none', (v) => (A.realHand = v));
         chipRow('Takı · Schmuck', rows(REAL_JEWELRY), A.realJewelry ?? 'none', (v) => (A.realJewelry = v));
         if (!base.fem) chipRow('Ağızda · Im Mund', rows(REAL_PROP), A.realProp ?? 'none', (v) => (A.realProp = v));
       }
+      cur = 'more';
       const sh = OPTIONS.find((o) => o.key === 'shisha')!;
       chipRow(t('char_shisha'), sh.values.map((v) => [v, sh.labels[v]]), p.avatar.shisha ?? 'classic', (v) => ((p.avatar as any).shisha = v));
       opts.append(
@@ -207,6 +241,7 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
       return;
     }
     const fem = p.avatar.body === 'f';
+    cur = 'body';
     opts.append(
       h('label', {}, bi('Tip · Typ')),
       h(
@@ -240,8 +275,10 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
       ),
     );
     swatchRow(t('char_skin'), 'skin', SKINS);
+    const CAT_OF: Record<string, Cat> = { face: 'face', hair: 'face', scarf: 'clothes', makeup: 'face', eyebrows: 'face', beard: 'face', mustache: 'face', shirt: 'clothes', hat: 'clothes', glasses: 'acc', accessory: 'acc', jewelry: 'acc', shisha: 'more' };
     for (const o of OPTIONS) {
       if (o.only && o.only !== (fem ? 'f' : 'm')) continue;
+      cur = CAT_OF[o.key as string] ?? 'body';
       opts.append(
         h('label', {}, t('char_' + o.key)),
         h(
@@ -289,6 +326,7 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
       }
       if (o.key === 'shirt') swatchRow(t('char_shirtColor'), 'shirtColor', CLOTH);
     }
+    cur = 'more';
     opts.append(
       h('label', {}, t('signature')),
       sig,
@@ -297,9 +335,32 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
   }
   build();
 
+  const viewRow = h(
+    'div',
+    { class: 'ed-views' },
+    (
+      [
+        ['full', 'Tüm boy · Ganz'],
+        ['upper', 'Üst · Oberkörper'],
+        ['face', 'Yüz · Gesicht'],
+      ] as const
+    ).map(([v, l], i) =>
+      h(
+        'button',
+        {
+          class: 'ed-view' + (i === 0 ? ' on' : ''),
+          onclick: (e: Event) => {
+            preview.setView(v);
+            viewRow.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
+          },
+        },
+        bi(l),
+      ),
+    ),
+  );
   const emoteRow = h(
     'div',
-    { class: 'row', style: { marginTop: '8px' } },
+    { class: 'row ed-emotes', style: { marginTop: '8px' } },
     ['tea', 'nargile', 'slam', 'tespih'].map((k) => h('button', { class: 'small ghost', onclick: () => preview.emote(k) }, t('e_' + k))),
   );
 
@@ -307,11 +368,12 @@ export function openEditor(profile: Profile, onSave: (p: Profile) => void) {
     h(
       'div',
       { class: 'card panel' },
-      h('div', { class: 'col' }, previewBox, emoteRow),
+      h('div', { class: 'col ed-left' }, h('div', { class: 'ed-stage' }, previewBox, viewRow, h('div', { class: 'ed-hint' }, bi('Döndürmek için sürükle · Zum Drehen ziehen'))), emoteRow),
       h(
         'div',
         { class: 'col', style: { minHeight: 0 } },
-        h('h2', {}, t('editChar')),
+        h('h2', { class: 'mm-h' }, t('editChar')),
+        tabsBox,
         opts,
         h(
           'div',

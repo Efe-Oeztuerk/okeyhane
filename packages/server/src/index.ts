@@ -142,7 +142,7 @@ if (MONEY_SECRET)
     })
     .catch((e) => console.error('Spielgeld', e));
 /** Preise bei Ahmet an Geld-Tischen */
-const ORDER_PRICE: Record<string, number> = { cay: 50, kahve: 100, kuruyemis: 80, su: 20, oralet: 50, sahlep: 120, icecek: 80 };
+const ORDER_PRICE: Record<string, number> = { cay: 50, kahve: 100, kuruyemis: 80, su: 20, oralet: 50, sahlep: 120, icecek: 80, adana: 300 };
 const RAKE = 0.05;
 function lookOf(w: Wallet | null): Look | undefined {
   if (!w) return undefined;
@@ -1327,7 +1327,9 @@ function handle(c: Client, m: Msg) {
       }
       case 'order': {
         // Çaycı-Bestellung (rein kosmetisch)
-        const items = ['cay', 'kahve', 'kuruyemis', 'su', 'oralet', 'sahlep', 'icecek'];
+        // Adana-Kebap nur im Bahçe (Raum des Tischbesitzers)
+        const bahce = clients.get(t.ownerId)?.info.look?.room === 'room_bahce';
+        const items = ['cay', 'kahve', 'kuruyemis', 'su', 'oralet', 'sahlep', 'icecek', ...(bahce ? ['adana'] : [])];
         // bis zu 3 Sachen auf einmal (alte Clients schicken nur „item“)
         const list: string[] = (Array.isArray(m.items) ? m.items : [m.item]).filter((x: unknown) => typeof x === 'string' && items.includes(x)).slice(0, 3);
         if (c.seat === null || !list.length) return;

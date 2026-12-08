@@ -14,7 +14,6 @@ import { mergeStatic, mergeChildren, collectRefs } from './batching.ts';
 import { GFX, FpsGuard } from './graphics.ts';
 import { buildRoomTheme, ROOM_IDS, type RoomTheme } from './rooms.ts';
 import { Seaside } from './seaside.ts';
-import { buildMahalle } from './bahce.ts';
 import { makeDrink } from './drinks.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
@@ -61,7 +60,7 @@ const LOW = GFX.low;
 let prScale = 1;
 const basePR = () => Math.max(0.6, Math.min(devicePixelRatio, GFX.prCap) * prScale);
 /** Bestellbares beim Çaycı (rein kosmetisch) */
-export const ORDER_ITEMS = ['cay', 'kahve', 'kuruyemis', 'su', 'icecek', 'oralet', 'sahlep'] as const;
+export const ORDER_ITEMS = ['cay', 'kahve', 'kuruyemis', 'su', 'icecek', 'oralet', 'sahlep', 'adana'] as const;
 /** Dosen in /models/items/drinks.glb (Reihenfolge = variant vom Server) */
 const DRINKS = ['redbull', 'cola', 'colazero', 'drpepper', 'pepsi', 'pepsizero', 'sprite'];
 export type OrderItem = (typeof ORDER_ITEMS)[number];
@@ -224,8 +223,17 @@ export class World {
 
 
     this.scene.add(this.flowers);
-    this.buildRoom();
-    this.buildGarden();
+    // alles, was Raum bzw. Vorgarten baut, kommt in eigene Gruppen (Außenwelten blenden das Gebäude aus)
+    const grab = (into: THREE.Group, fn: () => void) => {
+      const before = new Set(this.scene.children);
+      fn();
+      const tvGroups = new Set(this.tvs.flatMap((t) => [t.group, t.css as THREE.Object3D]));
+      for (const o of [...this.scene.children])
+        if (!before.has(o) && !(o as THREE.Light).isLight && !tvGroups.has(o) && o !== this.city?.group && o !== this.skyDome && !(o as any).isCSS3DObject) into.add(o);
+      this.scene.add(into);
+    };
+    grab(this.shellRoom, () => this.buildRoom());
+    grab(this.shellGarden, () => this.buildGarden());
     mergeStatic(this.flowers, { bySignature: true });
     SPOTS.forEach((_, i) => this.buildTable(i));
     this.buildNpcs();
@@ -609,6 +617,9 @@ export class World {
   }
 
   private bulbs: THREE.Mesh[] = [];
+  /** Gebäude (Wände, Theke, Deko) und Vorgarten – von Außenwelten ausgeblendet */
+  private shellRoom = new THREE.Group();
+  private shellGarden = new THREE.Group();
   /** alle Blumentöpfe/-kästen (werden nach dem Aufbau zusammengefasst) */
   private flowers = new THREE.Group();
   private sun!: THREE.DirectionalLight;
@@ -625,32 +636,25 @@ export class World {
   private seaside: Seaside | null = null;
   private rain: THREE.LineSegments | null = null;
   /** Außenwelt passend zum Raum: Meer statt Straße, Regen */
-  private mahalle: THREE.Group | null = null;
   private setOutside(th: RoomTheme | null) {
-    const mah = th?.outside === 'mahalle';
-    if (mah && !this.mahalle) {
-      this.mahalle = buildMahalle(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
-      mergeStatic(this.mahalle, { bySignature: true });
-      this.scene.add(this.mahalle);
-    }
-    if (this.mahalle && !mah) {
-      this.scene.remove(this.mahalle);
-      disposeTree(this.mahalle);
-      this.mahalle = null;
-    }
     const sea = th?.outside === 'sea';
-    if (sea && !this.seaside) {
-      this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
-      this.scene.add(this.seaside.group);
-    }
-    if (this.seaside && !sea) {
+    const garden = !!th?.outdoor;
+    if (this.seaside && (!sea || this.seaside.garden !== garden)) {
       // Bosporus nicht gebraucht → freigeben
       this.scene.remove(this.seaside.group);
       disposeTree(this.seaside.group);
       this.seaside = null;
     }
-    this.city?.setStreet(!sea && !mah);
-    for (const o of this.farStreet) o.visible = !sea && !mah;
+    if (sea && !this.seaside) {
+      this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW, garden);
+      this.scene.add(this.seaside.group);
+    }
+    this.city?.setStreet(!sea);
+    for (const o of this.farStreet) o.visible = !sea;
+    // Außenwelt ohne Kahvehane-Gebäude (Bahçe)
+    this.shellRoom.visible = !garden;
+    this.shellGarden.visible = !garden;
+    this.flowers.visible = !garden;
     if (th?.rain && !this.rain && !ECO) {
       const n = Math.round(1100 * GFX.particles);
       const pos = new Float32Array(n * 6);
@@ -1368,7 +1372,7 @@ export class World {
       th = this.themes.get(want) ?? null;
       if (!th) {
         const wins = c.cat.windows.filter((o) => (o as THREE.Mesh).geometry?.type === 'PlaneGeometry').map((o) => ({ x: o.position.x, z: o.position.z }));
-        th = buildRoomTheme(want, ROOM, this.lampPos, wins, LOW);
+        th = buildRoomTheme(want, ROOM, this.lampPos, wins, LOW, { z1: GARDEN.z1, tvs: this.tvs.map((t) => ({ pos: t.pos, rotY: t.rotY, w: t.w, h: t.h })) });
         if (th) this.themes.set(want, th);
       }
     }
@@ -2261,6 +2265,24 @@ export class World {
   /** Kollision: Wände, Tür, Tische, Theke */
   private collide(prev: THREE.Vector3) {
     const p = this.walkPos;
+    if (this.theme?.outdoor) {
+      // offener Garten: nur Gartengrenzen (Mauern links/rechts, Terrasse, Geländer zum Meer)
+      p.x = Math.max(-12.6, Math.min(12.6, p.x));
+      p.z = Math.max(-ROOM.d / 2 - 1.2, Math.min(GARDEN.z1 - 0.55, p.z));
+      const round2 = (cx: number, cz: number, r: number) => {
+        const dx = p.x - cx;
+        const dz = p.z - cz;
+        const d = Math.hypot(dx, dz);
+        if (d < r && d > 1e-4) {
+          p.x = cx + (dx / d) * r;
+          p.z = cz + (dz / d) * r;
+        }
+      };
+      for (const sp of SPOTS) round2(sp.x, sp.z, 1.3);
+      for (const o of this.theme.obstacles ?? []) round2(o.x, o.z, o.r);
+      void prev;
+      return;
+    }
     const W = ROOM.w / 2 - 0.4;
     p.x = Math.max(-W, Math.min(W, p.x));
     const doorZ = ROOM.d / 2;
@@ -4350,17 +4372,55 @@ export class World {
   }
 
   /** Charakter-Vorschau (Editor) */
-  static preview(container: HTMLElement, spec: Avatar, name: string) {
+  static preview(container: HTMLElement, spec: Avatar, name: string, opts: { interactive?: boolean } = {}) {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    r.setPixelRatio(Math.min(devicePixelRatio, GFX.high ? 2 : 1.5));
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.08;
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight('#fff4e0', '#553322', 1.4));
-    const dl = new THREE.DirectionalLight('#ffffff', 1.2);
-    dl.position.set(1, 2, 2);
-    scene.add(dl);
-    const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 10);
-    cam.position.set(0.22, 0.42, 3.75);
-    cam.lookAt(0.22, 0.32, 0);
+    // Studiolicht: warmes Hauptlicht, kühles Gegenlicht, weiches Umgebungslicht
+    scene.add(new THREE.HemisphereLight('#fff4e0', '#4a3022', 1.15));
+    const key = new THREE.DirectionalLight('#ffe8c8', 1.5);
+    key.position.set(1.4, 2.2, 2.4);
+    const rim = new THREE.DirectionalLight('#9fc8ff', 0.9);
+    rim.position.set(-1.8, 1.6, -2);
+    const fill = new THREE.DirectionalLight('#ffd0a0', 0.35);
+    fill.position.set(-2, 0.4, 1.5);
+    scene.add(key, rim, fill);
+    // Bodenscheibe mit weichem Schatten-Verlauf
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.75, 40),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        map: (() => {
+          const c = document.createElement('canvas');
+          c.width = c.height = 128;
+          const g = c.getContext('2d')!;
+          const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+          gr.addColorStop(0, 'rgba(0,0,0,.45)');
+          gr.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = gr;
+          g.fillRect(0, 0, 128, 128);
+          return new THREE.CanvasTexture(c);
+        })(),
+      }),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = -0.715;
+    scene.add(disc);
+    const cam = new THREE.PerspectiveCamera(35, 1, 0.05, 10);
+    // Ansichten: Ganzkörper, Oberkörper, Gesicht
+    const VIEWS: Record<string, { pos: THREE.Vector3; look: THREE.Vector3 }> = {
+      full: { pos: new THREE.Vector3(0.22, 0.42, 3.75), look: new THREE.Vector3(0.22, 0.32, 0) },
+      upper: { pos: new THREE.Vector3(0.05, 0.74, 1.8), look: new THREE.Vector3(0.02, 0.62, 0) },
+      face: { pos: new THREE.Vector3(0.0, 1.0, 0.9), look: new THREE.Vector3(0.0, 0.97, 0) },
+    };
+    let view = VIEWS.full;
+    const camPos = view.pos.clone();
+    const camLook = view.look.clone();
+    cam.position.copy(camPos);
+    cam.lookAt(camLook);
     const mk = (sp: Avatar, n: string) => {
       const av = new Avatar3D(sp, n, { standing: true });
       av.root.scale.setScalar(0.88);
@@ -4373,6 +4433,31 @@ export class World {
     scene.add(sh);
     container.append(r.domElement);
     let rot = 0.4;
+    let curView = 'full';
+    let userYaw = 0;
+    let dragging = false;
+    let idle = 99;
+    if (opts.interactive) {
+      // frei drehen per Ziehen (Maus/Finger)
+      let lx = 0;
+      r.domElement.style.touchAction = 'none';
+      r.domElement.style.cursor = 'grab';
+      r.domElement.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lx = e.clientX;
+        r.domElement.setPointerCapture(e.pointerId);
+        r.domElement.style.cursor = 'grabbing';
+      });
+      r.domElement.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        userYaw += (e.clientX - lx) * 0.012;
+        lx = e.clientX;
+        idle = 0;
+      });
+      const up = () => ((dragging = false), (r.domElement.style.cursor = 'grab'));
+      r.domElement.addEventListener('pointerup', up);
+      r.domElement.addEventListener('pointercancel', up);
+    }
     let running = true;
     const resize = () => {
       const w = container.clientWidth;
@@ -4386,16 +4471,28 @@ export class World {
     const clock = new THREE.Clock();
     r.setAnimationLoop(() => {
       if (!running) return;
-      const dt = clock.getDelta();
-      rot += dt * 0.4;
-      a.root.rotation.y = Math.sin(rot) * 0.6;
+      const dt = Math.min(0.05, clock.getDelta());
+      idle += dt;
+      // nach 4 s ohne Ziehen wieder leicht hin und her pendeln
+      if (!dragging && idle > 4) {
+        rot += dt * 0.4;
+        userYaw += (Math.sin(rot) * 0.6 - userYaw) * Math.min(1, dt * 0.8);
+      }
+      a.root.rotation.y = opts.interactive ? userYaw : Math.sin((rot += dt * 0.4)) * 0.6;
+      const k = 1 - Math.exp(-dt * 6);
+      camPos.lerp(view.pos, k);
+      camLook.lerp(view.look, k);
+      cam.position.copy(camPos);
+      cam.lookAt(camLook);
       a.update(dt);
       r.render(scene, cam);
     });
     return {
       update(s: Avatar, n: string) {
         scene.remove(a.root);
+        a.dispose?.();
         a = mk(s, n);
+        a.name.visible = curView === 'full';
         scene.add(a.root);
         scene.remove(sh);
         sh = makeShisha((s.shisha as ShishaStyle) ?? 'classic');
@@ -4404,6 +4501,13 @@ export class World {
       },
       emote(k: string) {
         a.emote(k);
+      },
+      /** Kamera: 'full' | 'upper' | 'face' */
+      setView(v: string) {
+        view = VIEWS[v] ?? VIEWS.full;
+        sh.visible = v === 'full';
+        curView = v;
+        a.name.visible = v === 'full';
       },
       dispose() {
         running = false;

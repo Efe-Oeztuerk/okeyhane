@@ -271,9 +271,54 @@ function sahlep(g: THREE.Group) {
 export type DrinkKind = 'cay' | 'oralet' | 'kahve' | 'sahlep';
 
 /** sauberes Getränk; null = nicht hier gebaut (Wasser, Dose, Nüsse kommen als Modell) */
+/** Adana-Kebap auf Lavaş mit Zwiebel-Sumak-Salat, gegrillter Paprika und Tomate (Teller) */
+function adana(g: THREE.Group) {
+  const std = (color: string, rough = 0.7) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.012, 28), std('#f6f3ec', 0.25));
+  plate.position.y = 0.006;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.004, 6, 28), std('#2f5a8a', 0.3));
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.012;
+  const lavas = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.004, 20), std('#e8c890', 1));
+  lavas.position.y = 0.015;
+  lavas.scale.set(1, 1, 0.75);
+  g.add(plate, rim, lavas);
+  // zwei lange Kebab-Spieße (Hackfleisch, leicht gebogen)
+  const meat = std('#6a2e16', 0.85);
+  for (const dz of [-0.016, 0.016]) {
+    const pts = [-0.055, -0.02, 0.02, 0.055].map((x, i) => new THREE.Vector3(x, 0.024 + (i === 1 || i === 2 ? 0.002 : 0), dz + Math.sin(i) * 0.003));
+    const k = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.011, 8), meat);
+    g.add(k);
+  }
+  // Zwiebeln mit Sumak und Petersilie
+  const onion = new THREE.InstancedMesh(new THREE.TorusGeometry(0.008, 0.0025, 4, 10), std('#c87080', 0.6), 8);
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < 8; i++) {
+    m4.makeRotationX(Math.PI / 2 + (Math.random() - 0.5) * 0.6);
+    m4.setPosition(-0.045 + Math.random() * 0.03, 0.02 + Math.random() * 0.004, 0.045 + Math.random() * 0.012);
+    onion.setMatrixAt(i, m4);
+  }
+  const parsley = new THREE.InstancedMesh(new THREE.SphereGeometry(0.004, 4, 3), std('#3f7a2a'), 12);
+  for (let i = 0; i < 12; i++) {
+    m4.makeTranslation(-0.045 + Math.random() * 0.035, 0.024, 0.04 + Math.random() * 0.02);
+    parsley.setMatrixAt(i, m4);
+  }
+  // gegrillte Spitzpaprika + Tomate
+  const pepper = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.05, 4, 8), std('#4a7a2a', 0.4));
+  pepper.rotation.z = Math.PI / 2;
+  pepper.position.set(0.02, 0.024, -0.045);
+  const tomato = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), std('#b8281e', 0.35));
+  tomato.scale.y = 0.8;
+  tomato.position.set(0.055, 0.028, 0.035);
+  g.add(onion, parsley, pepper, tomato);
+  return g;
+}
+
 export function makeDrink(item: string): THREE.Group | null {
   const g = new THREE.Group();
   switch (item) {
+    case 'adana':
+      return adana(g);
     case 'cay':
       saucer(g, 0.055, saucerTex());
       teaGlass(g, '#a33c0e');

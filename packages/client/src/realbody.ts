@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Avatar } from '../../server/src/protocol.ts';
-import { BUILD_SCALE, headExtras, neckExtras, wristExtras, type HeadFrame } from './realextras.ts';
+import { BUILD_SCALE, headExtras, neckExtras, wristExtras, handExtras, type HeadFrame } from './realextras.ts';
 
 export interface RealBase {
   id: string;
@@ -243,7 +243,7 @@ export class RealBody {
     const a = this.spec;
     const B = this.bones;
     if (!B.head) return;
-    const any = a.realMustache || a.realHat || a.realGlasses || a.realJewelry || a.realProp || a.realFacial === 'goatee';
+    const any = a.realMustache || a.realHat || a.realGlasses || a.realJewelry || a.realProp || a.realHand || a.realFacial === 'goatee';
     if (!any) return;
     this.group.updateMatrixWorld(true);
     const inG = (o: THREE.Object3D) => this.group.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
@@ -287,6 +287,9 @@ export class RealBody {
       for (const m of w) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
       glue(w, fore);
     }
+    // Tespih in der anderen Hand
+    const hand2 = B[this.sideOf(1) === 'L' ? 'handR' : 'handL'];
+    if (hand2) glue(handExtras(a, inG(hand2).add(new THREE.Vector3(0, -0.02, 0.02)), r), hand2);
   }
 
   /** Quaternius-Körper: Haut tauschen, Kleidung per Shader, Frisur/Bart anhängen */

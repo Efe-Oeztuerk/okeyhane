@@ -24,7 +24,11 @@ export interface RoomTheme {
   /** Regen draußen */
   rain?: boolean;
   /** Außenwelt: 'sea' = Bosporus-Ufer statt Straße */
-  outside?: 'sea' | 'mahalle';
+  outside?: 'sea';
+  /** Außenwelt ohne Gebäude: Kahvehane (Wände, Theke, Vorgarten) wird ausgeblendet */
+  outdoor?: boolean;
+  /** zusätzliche Hindernisse beim Laufen */
+  obstacles?: { x: number; z: number; r: number }[];
   /** offener Himmel (keine Decke) */
   openSky?: boolean;
   /** Möbel passend zur Welt (Farben für Tische und Stühle) */
@@ -867,7 +871,14 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
 // =============================================================== Auswahl
 export const ROOM_IDS = ['room_eski', 'room_gece', 'room_modern', 'room_bogaz', 'room_bahce', 'room_deluxe'] as const;
 
-export function buildRoomTheme(id: string, r: Box, lamps: [number, number][], windows: { x: number; z: number }[], low: boolean): RoomTheme | null {
+export function buildRoomTheme(
+  id: string,
+  r: Box,
+  lamps: [number, number][],
+  windows: { x: number; z: number }[],
+  low: boolean,
+  ext: { z1: number; tvs: { pos: THREE.Vector3; rotY: number; w: number; h: number }[] } = { z1: r.d / 2 + 5.6, tvs: [] },
+): RoomTheme | null {
   switch (id) {
     case 'room_eski':
       return buildEski(r, low);
@@ -878,16 +889,16 @@ export function buildRoomTheme(id: string, r: Box, lamps: [number, number][], wi
     case 'room_bogaz':
       return buildBogaz(r, lamps);
     case 'room_bahce': {
-      const b = buildBahce(r, low);
+      const b = buildBahce(r, ext.z1, ext.tvs, low);
       return {
         group: b.group,
-        floorMat: b.floorMat,
-        wallMat: b.wallMat,
-        hide: ['beams', 'bands', 'portraits', 'lamps', 'fan', 'sign', 'windows'],
+        hide: [],
+        outdoor: true,
         openSky: true,
-        outside: 'mahalle',
+        outside: 'sea',
+        obstacles: b.obstacles,
         lampColor: '#ffd9a0',
-        lampMul: 0.55,
+        lampMul: 0.4,
         furniture: { table: '#9a7048', chair: '#4a6a42', seat: '#c9a46a' },
         update: b.update,
         setMode: b.setMode,

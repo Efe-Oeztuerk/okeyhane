@@ -27,8 +27,8 @@ export const SHOP_META: Record<string, Meta> = {
   room_bahce: {
     tr: 'Mangallı Bahçe',
     de: 'Bahçe mit Mangal',
-    dTr: 'Açık gökyüzü altında avlu: çimen, taş yol, asma çardak, meyve ağaçları, çeşme, ışık zincirleri ve közde mangal.',
-    dDe: 'Innenhof unter freiem Himmel: Rasen, Steinwege, Weinlaube, Obstbäume, Brunnen, Lichterketten und ein glühender Mangal.',
+    dTr: 'Deniz manzaralı villa bahçesi: kameriye, asma çardak, havuz, tuğla mangal, zeytin ağacı, ışık zincirleri. Sadece burada: mangaldan Adana kebap.',
+    dDe: 'Villengarten mit Meerblick: Kameriye, Weinlaube, Pool, gemauerter Mangal, Olivenbaum, Lichterketten. Nur hier: Adana-Kebap vom Mangal.',
     swatch: 'linear-gradient(135deg,#5f8a3a,#c8a46a 55%,#ff7a2a)',
   },
   room_eski: {

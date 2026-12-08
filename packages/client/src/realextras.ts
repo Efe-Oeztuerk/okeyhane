@@ -15,6 +15,7 @@ export const REAL_HAT: Record<string, string> = { none: 'Yok · Keine', kasket: 
 export const REAL_GLASSES: Record<string, string> = { none: 'Yok · Keine', reading: 'Okuma · Lesebrille', round: 'Yuvarlak · Rund', sun: 'Güneş · Sonnenbrille' };
 export const REAL_JEWELRY: Record<string, string> = { none: 'Yok · Nichts', chain: 'Altın kolye · Goldkette', watch: 'Saat · Uhr', earrings: 'Küpe · Ohrringe', both: 'Kolye + Saat · Kette + Uhr' };
 export const REAL_PROP: Record<string, string> = { none: 'Yok · Nichts', cigar: 'Puro · Zigarre', toothpick: 'Kürdan · Zahnstocher' };
+export const REAL_HAND: Record<string, string> = { none: 'Yok · Nichts', tespih: 'Tespih', tespih_kehribar: 'Kehribar tespih · Bernstein-Tespih' };
 export const REAL_BUILD: Record<string, string> = { slim: 'İnce · Schlank', normal: 'Normal', strong: 'İri · Kräftig', wide: 'Geniş · Breit' };
 export const BUILD_SCALE: Record<string, [number, number]> = { slim: [0.92, 0.94], normal: [1, 1], strong: [1.08, 1.08], wide: [1.16, 1.18] };
 
@@ -197,4 +198,33 @@ export function wristExtras(a: Avatar, wrist: THREE.Vector3, r: number): THREE.O
   w.position.copy(wrist);
   w.rotation.y = Math.PI / 2;
   return [w];
+}
+
+/** Tespih in der Hand: 33 Perlen als Schlaufe, Imame und Quaste (Ursprung = Hand, hängt nach unten) */
+export function handExtras(a: Avatar, hand: THREE.Vector3, r: number): THREE.Object3D[] {
+  const k = a.realHand ?? 'none';
+  if (k === 'none') return [];
+  const amber = k === 'tespih_kehribar';
+  const bead = new THREE.MeshStandardMaterial({ color: amber ? '#e08a1e' : '#2a1a12', roughness: amber ? 0.2 : 0.35, metalness: 0.05, emissive: amber ? '#5a2a00' : '#000000', emissiveIntensity: 0.25, transparent: amber, opacity: amber ? 0.92 : 1 });
+  const g = new THREE.Group();
+  const n = 33;
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(r * 0.055, 8, 6), bead, n);
+  const m4 = new THREE.Matrix4();
+  // Schlaufe: oben in der Hand, unten tiefer (leicht schräg)
+  const H = r * 1.9,
+    W = r * 0.55;
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    m4.makeTranslation(Math.sin(t) * W, -(1 - Math.cos(t)) * 0.5 * H, Math.sin(t * 2) * r * 0.05);
+    beads.setMatrixAt(i, m4);
+  }
+  g.add(beads);
+  const imame = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.03, r * 0.06, r * 0.28, 8), bead);
+  imame.position.y = -H - r * 0.14;
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(r * 0.08, r * 0.45, 8), new THREE.MeshStandardMaterial({ color: amber ? '#c9a04a' : '#8a1e1e', roughness: 1 }));
+  tassel.position.y = -H - r * 0.5;
+  g.add(imame, tassel);
+  g.position.copy(hand);
+  g.userData.tespih = true;
+  return [g];
 }

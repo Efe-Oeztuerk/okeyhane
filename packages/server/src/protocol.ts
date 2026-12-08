@@ -44,6 +44,7 @@ export interface Avatar {
   realGlasses?: 'none' | 'reading' | 'round' | 'sun';
   realJewelry?: 'none' | 'chain' | 'watch' | 'earrings' | 'both';
   realProp?: 'none' | 'cigar' | 'toothpick';
+  realHand?: 'none' | 'tespih' | 'tespih_kehribar';
   realBuild?: 'slim' | 'normal' | 'strong' | 'wide';
   pantsColor?: string;
 }

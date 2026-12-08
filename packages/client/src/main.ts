@@ -2026,6 +2026,7 @@ const ORDER_LABELS: Record<OrderItem, [string, string]> = {
   su: ['💧 Su', '💧 Su (Wasser)'],
   oralet: ['🍊 Oralet', '🍊 Oralet (Orangentee)'],
   sahlep: ['🥛 Sahlep', '🥛 Sahlep (heiße Milch, Zimt)'],
+  adana: ['🍢 Adana kebap (mangaldan)', '🍢 Adana-Kebap (vom Mangal)'],
 };
 function orderLabel(i: OrderItem) {
   return ORDER_LABELS[i]?.[getLang() === 'de' ? 1 : 0] ?? i;
@@ -2152,7 +2153,8 @@ function openCayci() {
       const players = () => (table?.seats ?? []).filter(Boolean).length;
       const price = (i: OrderItem) => (money ? ` · 🪙${ORDER_PRICE[i] ?? 50}` : '');
       return [
-        ...ORDER_ITEMS.map((i) => ({
+        // Adana gibt es nur im Bahçe (vom Mangal)
+        ...ORDER_ITEMS.filter((i) => i !== 'adana' || (table as any)?.room === 'room_bahce').map((i) => ({
           label: orderLabel(i) + price(i),
           keep: true,
           on: () => pick.includes(i),

@@ -158,7 +158,7 @@ export class Seaside {
   private t = 0;
 
   /** z1 = Ende des Gartens, cafeHalfW = halbe Breite des Kahvehane, facadeZ = Vorderwand */
-  constructor(private z1: number, cafeHalfW: number, facadeZ: number, low = false) {
+  constructor(private z1: number, cafeHalfW: number, facadeZ: number, low = false, readonly garden = false) {
     const G = this.group;
     // ---------- Boden hinter/neben dem Kahvehane + Promenade
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), std('#bfb5a2', 1));
@@ -361,7 +361,7 @@ export class Seaside {
 
     // ---------- Yalı-Häuser neben dem Kahvehane
     const cols = ['#f2efe6', '#e9d8bf', '#dfe6e2', '#f0d9c8'];
-    [-1, 1].forEach((side) => {
+    if (!garden) [-1, 1].forEach((side) => {
       for (let i = 0; i < 2; i++) {
         const w = 7 + i * 1.5,
           h = 6 + ((i + (side > 0 ? 1 : 0)) % 2) * 2.8;

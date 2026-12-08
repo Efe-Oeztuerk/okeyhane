@@ -23,7 +23,7 @@ function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, 
   return t;
 }
 
-/** Rasen mit Steinweg (Kreuz zur Tür + Ring um die Pergola) */
+/** (alt) Rasen mit Steinweg */
 function lawnTex(r: Box) {
   const S = 1024;
   return tex(S, Math.round((S * r.d) / r.w), (g) => {
@@ -128,379 +128,493 @@ function leafTex() {
   });
 }
 
-export interface BahceRoom {
+export interface BahceWorld {
   group: THREE.Group;
-  floorMat: THREE.Material;
-  wallMat: THREE.Material;
   update(dt: number, t: number): void;
   setMode(mode: 'day' | 'evening' | 'night'): void;
+  /** runde Hindernisse zum Laufen */
+  obstacles: { x: number; z: number; r: number }[];
 }
 
-export function buildBahce(r: Box, low: boolean): BahceRoom {
+type TvSpot = { pos: THREE.Vector3; rotY: number; w: number; h: number };
+
+/**
+ * Bahçe: offener Garten einer Villa mit Meerblick. Spieltische bleiben an ihren Plätzen.
+ * Villa mit Pool im Norden, Kameriye (Gartenlaube) über dem Mitteltisch, Weinlaube über dem Fenstertisch,
+ * Tuğla-Mangal mit Schornstein im Westen, Lounge im Osten, Zypressen, Olivenbaum, Lichterketten.
+ * Im Süden liegt das Meer (Seaside-Außenwelt).
+ */
+export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): BahceWorld {
   const group = new THREE.Group();
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();
   const sc = new THREE.Vector3();
+  const lc = new THREE.Color();
   const sway: { o: THREE.Object3D; ph: number; amp: number }[] = [];
   const P = GFX.particles;
+  const obstacles: { x: number; z: number; r: number }[] = [];
 
-  // ---------------- Pergola mit Weinreben über dem Mitteltisch
-  const timber = std({ color: '#7a5434', roughness: 0.85 });
-  const pergola = new THREE.Group();
-  const PW = 4.4,
-    PD = 4.0,
-    PH = 2.75;
-  for (const [x, z] of [
-    [-PW / 2, -PD / 2],
-    [PW / 2, -PD / 2],
-    [-PW / 2, PD / 2],
-    [PW / 2, PD / 2],
-  ]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, PH, 0.14), timber);
-    post.position.set(x, PH / 2, z);
-    post.castShadow = true;
-    pergola.add(post);
-  }
-  for (const z of [-PD / 2, PD / 2]) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.5, 0.16, 0.12), timber);
-    b.position.set(0, PH, z);
-    pergola.add(b);
-  }
-  for (let i = 0; i <= 8; i++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, PD + 0.5), timber);
-    b.position.set(-PW / 2 + (i * PW) / 8, PH + 0.12, 0);
-    pergola.add(b);
-  }
-  group.add(pergola);
-  // Blätter (Instanzen) auf der Pergola und an der Nordwand
-  const leafMat = new THREE.MeshStandardMaterial({ map: leafTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8, color: '#ffffff' });
-  const leafGeo = new THREE.PlaneGeometry(0.34, 0.34);
-  const nLeaves = Math.round((low ? 520 : 1100) * Math.min(1.2, P + 0.3));
-  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, nLeaves);
-  const lc = new THREE.Color();
-  let li = 0;
-  const addLeaf = (x: number, y: number, z: number, facing: 'up' | 'wall-n' | 'wall-e' | 'wall-w') => {
-    if (li >= nLeaves) return;
-    const e = new THREE.Euler();
-    if (facing === 'up') e.set(-Math.PI / 2 + (Math.random() - 0.5) * 0.9, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.6);
-    else if (facing === 'wall-n') e.set((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, Math.random() * Math.PI * 2);
-    else e.set((Math.random() - 0.5) * 0.6, facing === 'wall-e' ? -Math.PI / 2 : Math.PI / 2, Math.random() * Math.PI * 2);
-    q.setFromEuler(e);
-    const s = 0.7 + Math.random() * 0.7;
-    m4.compose(v.set(x, y, z), q, sc.set(s, s, s));
-    leaves.setMatrixAt(li, m4);
-    leaves.setColorAt(li, lc.setHSL(0.24 + Math.random() * 0.06, 0.45 + Math.random() * 0.2, 0.38 + Math.random() * 0.18));
-    li++;
+  // ---------------- Rasen (groß) + Steinplatten-Wege
+  const grass = tex(
+    256,
+    256,
+    (g) => {
+      g.fillStyle = '#5c8a38';
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 9000; i++) {
+        const x = Math.random() * 256,
+          y = Math.random() * 256;
+        g.strokeStyle = `hsla(${85 + Math.random() * 28},${38 + Math.random() * 25}%,${24 + Math.random() * 22}%,0.6)`;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (Math.random() - 0.5) * 2, y - 2 - Math.random() * 3);
+        g.stroke();
+      }
+    },
+    [26, 22],
+  );
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(60, 50), std({ map: grass, roughness: 1 }));
+  lawn.rotation.x = -Math.PI / 2;
+  lawn.position.set(0, 0.002, z1 - 25);
+  lawn.receiveShadow = true;
+  group.add(lawn);
+  const flag = new THREE.MeshStandardMaterial({ color: '#cfc3ab', roughness: 0.9 });
+  const stones = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 7), flag, 140);
+  let si = 0;
+  const stone = (x: number, z: number, s = 1) => {
+    if (si >= 140) return;
+    q.setFromEuler(new THREE.Euler(0, Math.random() * 3, 0));
+    m4.compose(v.set(x, 0.015, z), q, sc.set(s * (0.85 + Math.random() * 0.3), 1, s * (0.75 + Math.random() * 0.3)));
+    stones.setMatrixAt(si, m4);
+    stones.setColorAt(si, lc.setHSL(0.09, 0.1 + Math.random() * 0.08, 0.66 + Math.random() * 0.1));
+    si++;
   };
-  for (let i = 0; i < nLeaves * 0.55; i++) addLeaf((Math.random() - 0.5) * (PW + 0.4), PH + 0.2 + Math.random() * 0.12, (Math.random() - 0.5) * (PD + 0.4), 'up');
-  // Efeu an der Nordwand (zwischen Theke und Ecken) und Ostwand
-  for (let i = 0; i < nLeaves * 0.25; i++) {
-    const x = -r.w / 2 + 0.4 + Math.random() * 4.2;
-    const y = 0.6 + Math.random() * Math.random() * 2.6;
-    addLeaf(x, y, -r.d / 2 + 0.05, 'wall-n');
+  // Weg von der Villa (Nord) über die Laube zum Meer (Süd)
+  for (let z = -6.6; z < z1 - 0.4; z += 0.62) if (Math.abs(z) > 2.2) stone(Math.sin(z * 0.7) * 0.25, z);
+  // zum Mangal (West) und zur Lounge (Ost)
+  for (let x = -2.4; x > -7.6; x -= 0.62) stone(x, 0.9 + Math.sin(x) * 0.15);
+  for (let x = 2.4; x < 8.2; x += 0.62) stone(x, -3.6 + Math.sin(x) * 0.15);
+  stones.count = si;
+  stones.instanceMatrix.needsUpdate = true;
+  if (stones.instanceColor) stones.instanceColor.needsUpdate = true;
+  group.add(stones);
+
+  // ---------------- Villa im Norden mit Terrasse und Pool
+  const white = std({ color: '#f2f0ea', roughness: 0.7 });
+  const stoneClad = std({ color: '#8d8478', roughness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#7a9aa8', roughness: 0.1, metalness: 0.35, emissive: '#1c2a30' });
+  const frame = std({ color: '#2a2a2a', roughness: 0.5 });
+  const villa = new THREE.Group();
+  const VZ = -r.d / 2 - 6.5;
+  const g0 = new THREE.Mesh(new THREE.BoxGeometry(18, 3.2, 7), stoneClad);
+  g0.position.set(0, 1.6, VZ);
+  const gl0 = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.7), glass);
+  gl0.position.set(0, 1.45, VZ + 3.51);
+  villa.add(g0, gl0);
+  for (let i = 0; i <= 6; i++) {
+    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 0.08), frame);
+    mul.position.set(-7.5 + i * 2.5, 1.45, VZ + 3.53);
+    villa.add(mul);
   }
-  for (let i = 0; li < nLeaves; i++) addLeaf(r.w / 2 - 0.05, 0.5 + Math.random() * Math.random() * 2.7, -r.d / 2 + 0.6 + Math.random() * 3.2, 'wall-e');
-  leaves.count = li;
-  leaves.instanceMatrix.needsUpdate = true;
-  if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
-  group.add(leaves);
-  // Trauben unter der Pergola
-  const grapeMat = std({ color: '#5a2a5a', roughness: 0.35 });
-  const nG = low ? 8 : 16;
-  const grapes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03, 6, 5), grapeMat, nG * 14);
+  const g1 = new THREE.Mesh(new THREE.BoxGeometry(14, 3, 8.4), white);
+  g1.position.set(-1.5, 4.7, VZ + 0.3);
+  const gl1 = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), glass);
+  gl1.position.set(-1.5, 4.6, VZ + 4.51);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 9.2), white);
+  slab.position.set(0, 3.25, VZ + 0.6);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(15, 0.3, 9.4), white);
+  roof.position.set(-1.5, 6.35, VZ + 0.4);
+  villa.add(g1, gl1, slab, roof);
+  // Glasgeländer am Balkon
+  const railGlass = new THREE.MeshStandardMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.25, roughness: 0.05 });
+  const rail = new THREE.Mesh(new THREE.PlaneGeometry(19.6, 0.9), railGlass);
+  rail.position.set(0, 3.85, VZ + 5.15);
+  villa.add(rail);
+  // Holzdeck vor der Villa
+  const deckMat = std({ color: '#a07850', roughness: 0.85 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.12, 3.2), deckMat);
+  deck.position.set(0, 0.06, VZ + 5.1);
+  villa.add(deck);
+  group.add(villa);
+  // Pool (West der Terrasse)
+  const pool = new THREE.Group();
+  const coping = std({ color: '#e6e0d4', roughness: 0.8 });
+  const PW = 7,
+    PD = 3;
+  const px = -6.8,
+    pz = -r.d / 2 - 1.2;
+  for (const [x, z, w, d] of [
+    [0, -PD / 2 - 0.2, PW + 0.8, 0.4],
+    [0, PD / 2 + 0.2, PW + 0.8, 0.4],
+    [-PW / 2 - 0.2, 0, 0.4, PD],
+    [PW / 2 + 0.2, 0, 0.4, PD],
+  ]) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), coping);
+    c.position.set(x, 0.05, z);
+    pool.add(c);
+  }
+  const poolTex = tex(256, 128, (g) => {
+    g.fillStyle = '#2f9fc8';
+    g.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 60; i++) {
+      g.strokeStyle = `rgba(220,250,255,${0.15 + Math.random() * 0.3})`;
+      g.lineWidth = 1 + Math.random() * 2;
+      g.beginPath();
+      const x = Math.random() * 256,
+        y = Math.random() * 128;
+      g.moveTo(x, y);
+      g.bezierCurveTo(x + 10, y - 6, x + 20, y + 6, x + 34, y);
+      g.stroke();
+    }
+  });
+  poolTex.wrapS = poolTex.wrapT = THREE.RepeatWrapping;
+  const poolWater = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD), new THREE.MeshStandardMaterial({ map: poolTex, roughness: 0.1, metalness: 0.1, emissive: '#1a6a8a', emissiveIntensity: 0.25 }));
+  poolWater.rotation.x = -Math.PI / 2;
+  poolWater.position.y = 0.03;
+  pool.add(poolWater);
+  // zwei Liegen
+  const lounger = (x: number, z: number) => {
+    const l = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 1.9), std({ color: '#f4f1ea' }));
+    b.position.y = 0.3;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.7), std({ color: '#f4f1ea' }));
+    back.position.set(0, 0.55, -0.75);
+    back.rotation.x = 0.7;
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.9), std({ color: '#2f6fb0' }));
+    towel.position.set(0, 0.37, 0.25);
+    l.add(b, back, towel);
+    l.position.set(x, 0, z);
+    pool.add(l);
+  };
+  lounger(-PW / 2 + 1, PD / 2 + 1.3);
+  lounger(-PW / 2 + 2.1, PD / 2 + 1.3);
+  pool.position.set(px, 0, pz);
+  group.add(pool);
+  obstacles.push({ x: px - 1.5, z: pz, r: 1.8 }, { x: px + 1.5, z: pz, r: 1.8 });
+
+  // ---------------- Kameriye (Gartenlaube) über dem Mitteltisch
+  const timber = std({ color: '#7a4a28', roughness: 0.75 });
+  const kam = new THREE.Group();
+  const KS = 3.8,
+    KH = 2.6;
+  for (const [x, z] of [
+    [-KS / 2, -KS / 2],
+    [KS / 2, -KS / 2],
+    [-KS / 2, KS / 2],
+    [KS / 2, KS / 2],
+  ]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, KH, 0.14), timber);
+    post.position.set(x, KH / 2, z);
+    post.castShadow = true;
+    kam.add(post);
+  }
+  // Ringbalken
+  for (const [x, z, w, d] of [
+    [0, -KS / 2, KS + 0.2, 0.12],
+    [0, KS / 2, KS + 0.2, 0.12],
+    [-KS / 2, 0, 0.12, KS + 0.2],
+    [KS / 2, 0, 0.12, KS + 0.2],
+  ]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), timber);
+    b.position.set(x, KH, z);
+    kam.add(b);
+  }
+  // Brüstung (halbhohe Holzlatten) an drei Seiten, vorne offen
+  for (const side of [0, 1, 2]) {
+    const ang = [0, Math.PI / 2, -Math.PI / 2][side];
+    const sg = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.BoxGeometry(KS, 0.06, 0.08), timber);
+    top.position.y = 0.85;
+    sg.add(top);
+    for (let i = 0; i < 13; i++) {
+      const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.8, 0.03), timber);
+      s2.position.set(-KS / 2 + 0.15 + (i * (KS - 0.3)) / 12, 0.42, 0);
+      sg.add(s2);
+    }
+    sg.position.set(Math.sin(ang) * (KS / 2), 0, -Math.cos(ang) * (KS / 2));
+    sg.rotation.y = -ang;
+    kam.add(sg);
+  }
+  // Pyramidendach mit Bitumen-Schindeln + Bogenkante
+  const shingle = tex(
+    256,
+    128,
+    (g) => {
+      g.fillStyle = '#7a2a1c';
+      g.fillRect(0, 0, 256, 128);
+      for (let y = 0; y < 128; y += 16)
+        for (let x = (y / 16) % 2 ? -12 : 0; x < 256; x += 24) {
+          g.fillStyle = `hsl(8,${50 + Math.random() * 12}%,${26 + Math.random() * 8}%)`;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + 24, y);
+          g.lineTo(x + 24, y + 10);
+          g.arc(x + 12, y + 10, 12, 0, Math.PI);
+          g.fill();
+        }
+    },
+    [3, 3],
+  );
+  const roofM = new THREE.Mesh(new THREE.ConeGeometry(KS * 0.86, 1.3, 4, 1), std({ map: shingle, roughness: 0.9 }));
+  roofM.rotation.y = Math.PI / 4;
+  roofM.position.y = KH + 0.68;
+  roofM.castShadow = true;
+  kam.add(roofM);
+  const scallop = new THREE.Mesh(new THREE.CylinderGeometry(KS * 0.86, KS * 0.86, 0.16, 4, 1, true), std({ color: '#5a1e14', side: THREE.DoubleSide }));
+  scallop.rotation.y = Math.PI / 4;
+  scallop.position.y = KH + 0.02;
+  kam.add(scallop);
+  group.add(kam);
+
+  // ---------------- Weinlaube über dem Fenstertisch (Ost)
+  const pg = new THREE.Group();
+  const PGW = 3.6,
+    PGD = 3.4,
+    PGH = 2.6;
+  for (const [x, z] of [
+    [-PGW / 2, -PGD / 2],
+    [PGW / 2, -PGD / 2],
+    [-PGW / 2, PGD / 2],
+    [PGW / 2, PGD / 2],
+  ]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, PGH, 0.12), timber);
+    post.position.set(x, PGH / 2, z);
+    pg.add(post);
+  }
+  for (let i = 0; i <= 6; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, PGD + 0.4), timber);
+    b.position.set(-PGW / 2 + (i * PGW) / 6, PGH + 0.05, 0);
+    pg.add(b);
+  }
+  const leafMat = new THREE.MeshStandardMaterial({ map: leafTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 });
+  const nLeaves = Math.round((low ? 320 : 700) * Math.min(1.2, P + 0.3));
+  const leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.34), leafMat, nLeaves);
+  for (let i = 0; i < nLeaves; i++) {
+    q.setFromEuler(new THREE.Euler(-Math.PI / 2 + (Math.random() - 0.5) * 0.9, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.6));
+    const s = 0.7 + Math.random() * 0.7;
+    m4.compose(v.set((Math.random() - 0.5) * (PGW + 0.3), PGH + 0.14 + Math.random() * 0.12, (Math.random() - 0.5) * (PGD + 0.3)), q, sc.set(s, s, s));
+    leaves.setMatrixAt(i, m4);
+    leaves.setColorAt(i, lc.setHSL(0.24 + Math.random() * 0.06, 0.45 + Math.random() * 0.2, 0.36 + Math.random() * 0.18));
+  }
+  pg.add(leaves);
+  const grapes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03, 6, 5), std({ color: '#5a2a5a', roughness: 0.35 }), 8 * 12);
   let gi = 0;
-  for (let k = 0; k < nG; k++) {
-    const cx = (Math.random() - 0.5) * PW * 0.9,
-      cz = (Math.random() - 0.5) * PD * 0.9;
-    // nicht direkt über dem Tisch hängen
-    if (Math.abs(cx) < 0.9 && Math.abs(cz) < 0.9) continue;
-    for (let i = 0; i < 14; i++) {
+  for (let k = 0; k < 8; k++) {
+    const cx = (k % 2 ? 1 : -1) * (0.9 + Math.random() * 0.6),
+      cz = (Math.random() - 0.5) * PGD * 0.8;
+    for (let i = 0; i < 12; i++) {
       const layer = Math.floor(i / 4);
-      m4.makeTranslation(cx + (Math.random() - 0.5) * (0.1 - layer * 0.02), PH - 0.05 - layer * 0.05, cz + (Math.random() - 0.5) * (0.1 - layer * 0.02));
+      m4.makeTranslation(cx + (Math.random() - 0.5) * (0.1 - layer * 0.02), PGH - 0.05 - layer * 0.05, cz + (Math.random() - 0.5) * (0.1 - layer * 0.02));
       grapes.setMatrixAt(gi++, m4);
     }
   }
-  grapes.count = gi;
-  group.add(grapes);
+  pg.add(grapes);
+  pg.position.set(4.6, 0, -0.9);
+  group.add(pg);
 
-  // ---------------- Obstbäume (Feige NW, Zitrone NO)
+  // ---------------- Bäume: Olive, Zitrone, Platane über der Tavla-Ecke, Zypressenreihen
   const bark = std({ color: '#6d5a44', roughness: 1 });
-  const tree = (x: number, z: number, crown: string, fruit: string | null, s = 1) => {
+  const tree = (x: number, z: number, crown: string, fruit: string | null, s = 1, wide = 1) => {
     const t = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.17 * s, 2.2 * s, 8), bark);
-    trunk.position.y = 1.1 * s;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.2 * s, 2.3 * s, 8), bark);
+    trunk.position.y = 1.15 * s;
     trunk.castShadow = true;
     t.add(trunk);
-    for (const [bx, bz, br] of [
-      [0.35, 0.1, -0.6],
-      [-0.3, -0.15, 0.7],
-    ]) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * s, 0.07 * s, 1.0 * s, 6), bark);
-      b.position.set(bx * s, 2.0 * s, bz * s);
-      b.rotation.z = br;
-      t.add(b);
-    }
     const crownG = new THREE.Group();
     const cm = std({ color: crown, roughness: 0.9, flatShading: true });
-    for (let i = 0; i < 6; i++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry((0.55 + Math.random() * 0.35) * s, 1), cm);
-      const a = (i / 6) * Math.PI * 2;
-      c.position.set(Math.cos(a) * 0.55 * s, (2.6 + Math.random() * 0.6) * s, Math.sin(a) * 0.55 * s);
+    for (let i = 0; i < 7; i++) {
+      const c = new THREE.Mesh(new THREE.IcosahedronGeometry((0.6 + Math.random() * 0.4) * s, 1), cm);
+      const a = (i / 7) * Math.PI * 2;
+      c.position.set(Math.cos(a) * 0.7 * s * wide, (2.6 + Math.random() * 0.6) * s, Math.sin(a) * 0.7 * s * wide);
       c.castShadow = true;
       crownG.add(c);
     }
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75 * s, 1), cm);
-    top.position.y = 3.15 * s;
+    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85 * s, 1), cm);
+    top.position.y = 3.2 * s;
     crownG.add(top);
     if (fruit) {
-      const fm = std({ color: fruit, roughness: 0.5 });
-      const fr = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06 * s, 8, 6), fm, 22);
-      for (let i = 0; i < 22; i++) {
+      const fr = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06 * s, 8, 6), std({ color: fruit, roughness: 0.5 }), 24);
+      for (let i = 0; i < 24; i++) {
         const a = Math.random() * Math.PI * 2;
-        const rr = (0.75 + Math.random() * 0.45) * s;
+        const rr = (0.85 + Math.random() * 0.5) * s * wide;
         m4.makeTranslation(Math.cos(a) * rr, (2.3 + Math.random() * 1.0) * s, Math.sin(a) * rr);
         fr.setMatrixAt(i, m4);
       }
       crownG.add(fr);
     }
     t.add(crownG);
-    sway.push({ o: crownG, ph: Math.random() * 6, amp: 0.025 });
+    sway.push({ o: crownG, ph: Math.random() * 6, amp: 0.022 });
     t.position.set(x, 0, z);
     group.add(t);
+    obstacles.push({ x, z, r: 0.45 * s });
   };
-  tree(-r.w / 2 + 1.0, -r.d / 2 + 1.0, '#4f7a35', '#6a3a5a', 1.05);
-  tree(r.w / 2 - 1.1, -r.d / 2 + 2.6, '#3f6e2e', '#f2d23a', 0.95);
-  if (!low) tree(-r.w / 2 + 0.9, r.d / 2 - 1.2, '#5a8a3a', null, 0.8);
-
-  // ---------------- Blumenbeete (Nordwand links) mit Rosen und Lavendel
-  const bedEdge = std({ color: '#a8977c', roughness: 1 });
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 0.5), bedEdge);
-  bed.position.set(-r.w / 2 + 2.6, 0.09, -r.d / 2 + 0.3);
-  group.add(bed);
-  const soil = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.02, 0.42), std({ color: '#4a3020' }));
-  soil.position.set(bed.position.x, 0.18, bed.position.z);
-  group.add(soil);
-  const blossoms = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), std({ color: '#ffffff', roughness: 0.6 }), 90);
-  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), std({ color: '#3d6a2c', roughness: 1, flatShading: true }), 18);
-  const bc = ['#d6233a', '#f07aa0', '#ffffff', '#9a7ad8', '#f0c23a'];
-  for (let i = 0; i < 18; i++) {
-    const x = bed.position.x - 2 + (i / 17) * 4;
-    m4.compose(v.set(x, 0.3, bed.position.z + (Math.random() - 0.5) * 0.15), q.identity(), sc.set(1, 0.8 + Math.random() * 0.4, 1));
-    bushes.setMatrixAt(i, m4);
-    for (let k = 0; k < 5; k++) {
-      m4.makeTranslation(x + (Math.random() - 0.5) * 0.25, 0.38 + Math.random() * 0.12, bed.position.z + (Math.random() - 0.5) * 0.25);
-      blossoms.setMatrixAt(i * 5 + k, m4);
-      blossoms.setColorAt(i * 5 + k, lc.set(bc[(i + k) % bc.length]));
+  tree(-4.2, 4.6, '#7a8a5a', '#3a3a2a', 1.0, 1.1); // Olive
+  tree(-9.5, -3.2, '#3f6e2e', '#f2d23a', 0.95); // Zitrone
+  tree(7.6, 3.6, '#4f7a35', null, 1.45, 1.3); // Platane über der Tavla-Ecke
+  if (!low) tree(-3.4, z1 - 1.6, '#5a8a3a', null, 0.85);
+  // Zypressen (Reihen am Rand)
+  const cyp = new THREE.InstancedMesh(new THREE.ConeGeometry(0.55, 5.2, 8), std({ color: '#2f4f28', roughness: 1, flatShading: true }), 20);
+  let ci = 0;
+  for (const x of [-12.5, 12.5])
+    for (let z = -8; z < z1; z += low ? 3.2 : 2.2) {
+      if (ci >= 20) break;
+      m4.makeTranslation(x + (Math.random() - 0.5) * 0.4, 2.6, z);
+      cyp.setMatrixAt(ci++, m4);
     }
+  cyp.count = ci;
+  group.add(cyp);
+  // Hecke + Natursteinmauer am Rand
+  const wallM = std({ map: stoneWallTex(), roughness: 1 });
+  for (const x of [-13.4, 13.4]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, z1 + 10), wallM);
+    w.position.set(x, 0.5, (z1 - 10) / 2);
+    group.add(w);
   }
+
+  // ---------------- Blumenbeete
+  const blossoms = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 6, 5), std({ color: '#ffffff', roughness: 0.6 }), 160);
+  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), std({ color: '#3d6a2c', roughness: 1, flatShading: true }), 40);
+  const bc = ['#d6233a', '#f07aa0', '#ffffff', '#9a7ad8', '#f0c23a', '#e0283a'];
+  let bi2 = 0;
+  const bed = (x0: number, z0: number, x1: number, z2: number, n: number) => {
+    for (let i = 0; i < n && bi2 < 40; i++, bi2++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const x = x0 + (x1 - x0) * t,
+        z = z0 + (z2 - z0) * t;
+      m4.compose(v.set(x, 0.18, z), q.identity(), sc.set(1, 0.8 + Math.random() * 0.4, 1));
+      bushes.setMatrixAt(bi2, m4);
+      for (let k = 0; k < 4; k++) {
+        m4.makeTranslation(x + (Math.random() - 0.5) * 0.35, 0.3 + Math.random() * 0.12, z + (Math.random() - 0.5) * 0.35);
+        blossoms.setMatrixAt(bi2 * 4 + k, m4);
+        blossoms.setColorAt(bi2 * 4 + k, lc.set(bc[(bi2 + k) % bc.length]));
+      }
+    }
+  };
+  bed(-9, -r.d / 2 + 0.6, -2.5, -r.d / 2 + 0.6, 12); // vor der Terrasse
+  bed(2.5, -r.d / 2 + 0.6, 9, -r.d / 2 + 0.6, 12);
+  bed(-2.4, 2.4, -2.4, 4.6, 5);
+  bed(2.4, 2.4, 2.4, 4.6, 5);
+  bushes.count = bi2;
   group.add(bushes, blossoms);
-  // Saksı-Blumen (Tontöpfe mit Geranien) an der Südwand
-  const terracotta = std({ color: '#b5603a', roughness: 0.9 });
-  const potG = new THREE.CylinderGeometry(0.16, 0.12, 0.26, 10);
-  const pots = new THREE.InstancedMesh(potG, terracotta, 8);
-  const ger = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 0), std({ color: '#3f6b32', flatShading: true }), 8);
-  const gb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 5), std({ color: '#e0283a' }), 32);
-  for (let i = 0; i < 8; i++) {
-    const x = (i < 4 ? -r.w / 2 + 1.6 + i * 0.5 : 1.0 + (i - 4) * 0.5);
-    const z = r.d / 2 - 0.35;
-    m4.makeTranslation(x, 0.13, z);
-    pots.setMatrixAt(i, m4);
-    m4.makeTranslation(x, 0.36, z);
-    ger.setMatrixAt(i, m4);
-    for (let k = 0; k < 4; k++) {
-      m4.makeTranslation(x + (Math.random() - 0.5) * 0.2, 0.46 + Math.random() * 0.06, z + (Math.random() - 0.5) * 0.2);
-      gb.setMatrixAt(i * 4 + k, m4);
-    }
-  }
-  group.add(pots, ger, gb);
 
-  // ---------------- Brunnen (Südwest)
-  const fountain = new THREE.Group();
-  const stoneM = std({ color: '#cfc4b0', roughness: 0.8 });
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.45, 8, 1, true), stoneM);
-  basin.position.y = 0.225;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.06, 6, 8), stoneM);
-  rim.rotation.x = Math.PI / 2;
-  rim.rotation.z = Math.PI / 8;
-  rim.position.y = 0.45;
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.78, 8), stoneM);
-  bottom.rotation.x = -Math.PI / 2;
-  bottom.position.y = 0.05;
-  const waterTex = tex(128, 128, (g) => {
-    g.fillStyle = '#3c7a94';
-    g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 40; i++) {
-      g.strokeStyle = `rgba(210,240,255,${0.15 + Math.random() * 0.25})`;
-      g.beginPath();
-      g.arc(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 20, 0, Math.PI * 2);
-      g.stroke();
-    }
-  });
-  waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
-  const water = new THREE.Mesh(new THREE.CircleGeometry(0.72, 8), new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.9 }));
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.36;
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.8, 8), stoneM);
-  column.position.y = 0.6;
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), stoneM);
-  bowl.position.y = 1.05;
-  const jetMat = new THREE.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.22, depthWrite: false });
-  const jets: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.016, 0.42, 5, 1, true), jetMat);
-    jet.position.set(Math.cos(a) * 0.3, 0.86, Math.sin(a) * 0.3);
-    jet.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-    jets.push(jet);
-    fountain.add(jet);
-  }
-  fountain.add(basin, rim, bottom, water, column, bowl);
-  fountain.position.set(-r.w / 2 + 1.6, 0, r.d / 2 - 2.0);
-  group.add(fountain);
-
-  // ---------------- Sitzgruppe: Bank mit Minder-Kissen (Ostwand, Süd)
-  const cushionCols = ['#a8322a', '#c8902f', '#2f5a6a', '#7a2a4a'];
-  const benchG = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.6), timber);
-  seat.position.y = 0.42;
-  benchG.add(seat);
-  for (const x of [-1.1, 0, 1.1]) {
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.5), timber);
-    l.position.set(x, 0.21, 0);
-    benchG.add(l);
-  }
-  cushionCols.forEach((c, i) => {
-    const cu = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.55), std({ color: c, roughness: 1 }));
-    cu.position.set(-0.9 + i * 0.6, 0.51, 0);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.14), std({ color: c, roughness: 1 }));
-    back.position.set(-0.9 + i * 0.6, 0.75, -0.24);
-    back.rotation.x = -0.15;
-    benchG.add(cu, back);
-  });
-  benchG.position.set(r.w / 2 - 0.4, 0, r.d / 2 - 1.3);
-  benchG.rotation.y = -Math.PI / 2;
-  group.add(benchG);
-
-  // ---------------- Mangal (Westwand, Mitte)
-  const mangal = new THREE.Group();
+  // ---------------- Tuğla-Mangal (gemauerter Grill mit Schornstein) im Westen
+  const brickTex = tex(
+    256,
+    256,
+    (g) => {
+      g.fillStyle = '#d8cfc0';
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 16)
+        for (let x = (y / 16) % 2 ? -16 : 0; x < 256; x += 32) {
+          g.fillStyle = `hsl(${10 + Math.random() * 8},${45 + Math.random() * 15}%,${36 + Math.random() * 10}%)`;
+          g.fillRect(x + 1.5, y + 1.5, 29, 13);
+        }
+    },
+    [2, 2],
+  );
+  const brick = std({ map: brickTex, roughness: 0.95 });
+  const M = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.8), brick);
+  base.position.y = 0.425;
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.9), std({ color: '#b8ab98', roughness: 0.8 }));
+  counter.position.y = 0.89;
+  // Feuerraum: Rück- und Seitenwände, offen nach vorne
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 0.15), brick);
+  back.position.set(0, 1.33, -0.33);
+  const sL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.8, 0.8), brick);
+  sL.position.set(-0.68, 1.33, 0);
+  const sR = sL.clone();
+  sR.position.x = 0.68;
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 0.6, 4, 1), brick);
+  hood.rotation.y = Math.PI / 4;
+  hood.scale.set(1, 1, 0.62);
+  hood.position.y = 2.03;
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.5, 0.42), brick);
+  chimney.position.y = 3.05;
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.6), std({ color: '#5a4a3a' }));
+  cap.position.y = 3.84;
   const steel = std({ color: '#2b2b2d', roughness: 0.5, metalness: 0.6 });
-  const MW = 1.0,
-    MD = 0.36;
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(MW, 0.04, MD), steel);
-  tray.position.y = 0.72;
-  mangal.add(tray);
-  for (const [sx, sz, lw, ld] of [
-    [0, MD / 2, MW, 0.02],
-    [0, -MD / 2, MW, 0.02],
-    [MW / 2, 0, 0.02, MD],
-    [-MW / 2, 0, 0.02, MD],
-  ]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.2, ld), steel);
-    side.position.set(sx, 0.82, sz);
-    mangal.add(side);
-  }
-  for (const [lx, lz] of [
-    [-MW / 2 + 0.04, -MD / 2 + 0.03],
-    [MW / 2 - 0.04, -MD / 2 + 0.03],
-    [-MW / 2 + 0.04, MD / 2 - 0.03],
-    [MW / 2 - 0.04, MD / 2 - 0.03],
-  ]) {
-    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 6), steel);
-    l.position.set(lx, 0.36, lz);
-    mangal.add(l);
-  }
-  // Holzkohle: dunkle Stücke + glühende Stücke
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.04, 0.5), steel);
+  tray.position.set(0, 0.96, 0.05);
+  M.add(base, counter, back, sL, sR, hood, chimney, cap, tray);
+  // Holzkohle + Glut
   const coalG = new THREE.DodecahedronGeometry(0.035, 0);
   const coalDark = new THREE.InstancedMesh(coalG, std({ color: '#1c1a18', roughness: 1 }), 70);
   const emberMat = new THREE.MeshStandardMaterial({ color: '#3a1408', emissive: '#ff5a14', emissiveIntensity: 1.4, roughness: 1 });
   const embers = new THREE.InstancedMesh(coalG, emberMat, 36);
+  const rnd3 = () => q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, 0));
   for (let i = 0; i < 70; i++) {
-    m4.compose(v.set((Math.random() - 0.5) * (MW - 0.08), 0.77 + Math.random() * 0.04, (Math.random() - 0.5) * (MD - 0.06)), q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, 0)), sc.set(1, 1, 1));
+    m4.compose(v.set((Math.random() - 0.5) * 1.05, 1.0 + Math.random() * 0.04, 0.05 + (Math.random() - 0.5) * 0.42), rnd3(), sc.set(1, 1, 1));
     coalDark.setMatrixAt(i, m4);
   }
   for (let i = 0; i < 36; i++) {
-    m4.compose(v.set((Math.random() - 0.5) * (MW - 0.12), 0.8 + Math.random() * 0.03, (Math.random() - 0.5) * (MD - 0.08)), q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, 0)), sc.set(0.9, 0.9, 0.9));
+    m4.compose(v.set((Math.random() - 0.5) * 1.0, 1.03 + Math.random() * 0.03, 0.05 + (Math.random() - 0.5) * 0.38), rnd3(), sc.set(0.9, 0.9, 0.9));
     embers.setMatrixAt(i, m4);
   }
-  mangal.add(coalDark, embers);
-  // Rost
-  const grate = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, MD, 4), std({ color: '#777', metalness: 0.8, roughness: 0.4 }), 20);
-  for (let i = 0; i < 20; i++) {
-    m4.compose(v.set(-MW / 2 + 0.03 + (i * (MW - 0.06)) / 19, 0.92, 0), q.setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), sc.set(1, 1, 1));
+  M.add(coalDark, embers);
+  const grate = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.5, 4), std({ color: '#777', metalness: 0.8, roughness: 0.4 }), 22);
+  for (let i = 0; i < 22; i++) {
+    m4.compose(v.set(-0.55 + (i * 1.1) / 21, 1.15, 0.05), q.setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), sc.set(1, 1, 1));
     grate.setMatrixAt(i, m4);
   }
-  mangal.add(grate);
-  // Şiş-Spieße mit Fleisch, Paprika, Tomate
+  M.add(grate);
+  // Adana-/Şiş-Spieße auf dem Rost
   const meat = std({ color: '#6a3018', roughness: 0.8 });
   const pepper = std({ color: '#3f8a2a', roughness: 0.6 });
   const tomato = std({ color: '#c8281e', roughness: 0.4 });
   const skewerM = std({ color: '#c0c0c0', metalness: 0.9, roughness: 0.3 });
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 6; k++) {
     const sk = new THREE.Group();
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.62, 4), skewerM);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.7, 4), skewerM);
     rod.rotation.x = Math.PI / 2;
     sk.add(rod);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.08), std({ color: '#3a2414' }));
-    handle.position.z = 0.33;
-    sk.add(handle);
-    for (let i = 0; i < 6; i++) {
-      const z = -0.2 + i * 0.08;
-      const kind = k === 2 ? (i % 2 ? pepper : tomato) : i % 3 === 2 ? pepper : meat;
-      const piece = kind === tomato ? new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), kind) : new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.045), kind);
-      piece.position.z = z;
-      piece.rotation.z = Math.random();
-      sk.add(piece);
-    }
-    sk.position.set(-MW / 2 + 0.15 + k * 0.17, 0.95, 0.05);
-    mangal.add(sk);
+    if (k < 3) {
+      // Adana: langes Hackfleisch am Spieß
+      const kebab = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.42, 4, 8), meat);
+      kebab.rotation.x = Math.PI / 2;
+      sk.add(kebab);
+    } else
+      for (let i = 0; i < 6; i++) {
+        const kind = k === 5 ? (i % 2 ? pepper : tomato) : i % 3 === 2 ? pepper : meat;
+        const piece = kind === tomato ? new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), kind) : new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.045), kind);
+        piece.position.z = -0.2 + i * 0.08;
+        sk.add(piece);
+      }
+    sk.position.set(-0.45 + k * 0.18, 1.18, 0.05);
+    M.add(sk);
   }
-  // Grillzange + Fächer (Yelpaze) auf dem Rand
-  const tongs = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.01, 0.36), skewerM);
-  tongs.position.set(MW / 2 + 0.06, 0.9, 0.05);
-  tongs.rotation.y = 0.2;
-  const fan = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12, 0, Math.PI), std({ color: '#c8902f', side: THREE.DoubleSide }));
-  fan.position.set(MW / 2 + 0.15, 0.78, -0.15);
-  fan.rotation.set(-1.2, 0.4, 0);
-  mangal.add(tongs, fan);
-  // Beistelltisch mit Lavaş, Tomaten, Zwiebeln
-  const side = new THREE.Group();
-  const stop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.5), timber);
-  stop.position.y = 0.7;
-  side.add(stop);
-  for (const [lx, lz] of [
-    [-0.25, -0.2],
-    [0.25, -0.2],
-    [-0.25, 0.2],
-    [0.25, 0.2],
-  ]) {
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.7, 0.04), timber);
-    l.position.set(lx, 0.35, lz);
-    side.add(l);
-  }
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.02, 20), std({ color: '#f4f1ea', roughness: 0.3 }));
-  plate.position.set(-0.1, 0.73, 0);
-  const lavas = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 16), std({ color: '#e8c890', roughness: 1 }));
-  lavas.position.set(-0.1, 0.755, 0);
+  // Arbeitsplatte daneben: Brett, Lavaş, Zwiebeln, Tomaten
+  const prep = new THREE.Group();
+  const pBase = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.85, 0.8), brick);
+  pBase.position.y = 0.425;
+  const pTop = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.08, 0.9), std({ color: '#b8ab98', roughness: 0.8 }));
+  pTop.position.y = 0.89;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.32), std({ color: '#b08a5a' }));
+  board.position.set(-0.15, 0.945, 0.05);
+  const lavas = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 18), std({ color: '#e8c890', roughness: 1 }));
+  lavas.position.set(0.28, 0.955, -0.1);
   const onion = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), std({ color: '#b8606a' }));
-  onion.position.set(0.17, 0.77, 0.1);
+  onion.position.set(-0.05, 0.99, 0.05);
   const tom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), tomato);
-  tom.position.set(0.18, 0.765, -0.06);
-  side.add(plate, lavas, onion, tom);
-  side.position.set(0, 0, 0.75);
-  mangal.add(side);
-  mangal.position.set(-r.w / 2 + 0.55, 0, -0.9);
-  mangal.rotation.y = Math.PI / 2;
-  mangal.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-  group.add(mangal);
-  // Glut-Licht (nur ab Stufe „hoch“)
+  tom.position.set(-0.25, 0.985, 0.08);
+  prep.add(pBase, pTop, board, lavas, onion, tom);
+  prep.position.x = 1.3;
+  M.add(prep);
+  M.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  const MX = -r.w / 2 - 1.6,
+    MZ = 0.9;
+  M.position.set(MX, 0, MZ);
+  M.rotation.y = Math.PI / 2;
+  group.add(M);
+  obstacles.push({ x: MX, z: MZ, r: 0.9 }, { x: MX, z: MZ - 1.3, r: 0.7 });
   let glow: THREE.PointLight | null = null;
   if (GFX.high) {
-    glow = new THREE.PointLight('#ff7a2a', 0.8, 3.2, 2);
-    glow.position.set(-r.w / 2 + 0.7, 1.05, -0.9);
+    glow = new THREE.PointLight('#ff7a2a', 1.0, 3.5, 2);
+    glow.position.set(MX + 0.5, 1.3, MZ);
     group.add(glow);
   }
-  // Rauch: wenige Sprites im Kreislauf
+  // Rauch aus dem Schornstein + am Rost (wenige Sprites)
   const smokeTex = tex(64, 64, (g) => {
     const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
     gr.addColorStop(0, 'rgba(255,255,255,.55)');
@@ -509,39 +623,91 @@ export function buildBahce(r: Box, low: boolean): BahceRoom {
     g.fillRect(0, 0, 64, 64);
   });
   const puffs: THREE.Sprite[] = [];
-  const nPuffs = GFX.eco ? 0 : Math.round(10 * P);
+  const nPuffs = GFX.eco ? 0 : Math.round(12 * P);
   for (let i = 0; i < nPuffs; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: '#dcd6cc', transparent: true, opacity: 0, depthWrite: false }));
-    s.userData.age = (i / nPuffs) * 4;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: '#d8d2c8', transparent: true, opacity: 0, depthWrite: false }));
+    s.userData.age = (i / nPuffs) * 5;
+    s.userData.top = i % 2 === 0;
     puffs.push(s);
     group.add(s);
   }
-  const smokeOrigin = new THREE.Vector3(-r.w / 2 + 0.6, 1.0, -0.9);
 
-  // ---------------- Lichterketten (Zickzack über den Hof) + Gartenlaternen
+  // ---------------- Lounge (Ost) mit Sofa, Sesseln, Couchtisch und Çay
+  const lounge = new THREE.Group();
+  const rattan = std({ color: '#5a4030', roughness: 0.9 });
+  const cush = std({ color: '#eee6d6', roughness: 1 });
+  const sofa = (x: number, z: number, ry: number, w: number) => {
+    const s = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.4, 0.85), rattan);
+    b.position.y = 0.2;
+    const c = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.14, 0.75), cush);
+    c.position.y = 0.47;
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, 0.18), rattan);
+    bk.position.set(0, 0.6, -0.34);
+    const bc2 = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.4, 0.14), cush);
+    bc2.position.set(0, 0.72, -0.22);
+    s.add(b, c, bk, bc2);
+    for (let i = 0; i < Math.round(w / 0.7); i++) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.34, 0.1), std({ color: ['#2f6fb0', '#c8902f', '#a8322a'][i % 3] }));
+      pil.position.set(-w / 2 + 0.4 + i * 0.7, 0.72, -0.12);
+      pil.rotation.x = -0.25;
+      s.add(pil);
+    }
+    s.position.set(x, 0, z);
+    s.rotation.y = ry;
+    lounge.add(s);
+  };
+  sofa(0, -1.0, 0, 2.4);
+  sofa(-1.45, 0.2, Math.PI / 2, 1.0);
+  sofa(1.45, 0.2, -Math.PI / 2, 1.0);
+  const ct = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 0.7), std({ color: '#8a6440', roughness: 0.7 }));
+  ct.position.set(0, 0.175, 0.2);
+  lounge.add(ct);
+  // Çaydanlık + Gläser auf dem Couchtisch
+  const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), std({ color: '#c0c0c4', metalness: 0.85, roughness: 0.25 }));
+  kettle.scale.y = 0.85;
+  kettle.position.set(-0.25, 0.43, 0.2);
+  lounge.add(kettle);
+  const teaM = new THREE.MeshStandardMaterial({ color: '#a33c0e', transparent: true, opacity: 0.85, roughness: 0.05 });
+  for (let i = 0; i < 3; i++) {
+    const gl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.017, 0.08, 10), teaM);
+    gl2.position.set(0.1 + i * 0.12, 0.39, 0.25 + (i % 2) * 0.08);
+    lounge.add(gl2);
+  }
+  // Sonnenschirm
+  const umb = new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.5, 8, 1, true), std({ color: '#f2efe6', side: THREE.DoubleSide }));
+  umb.position.set(1.8, 2.5, -1.2);
+  const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.5, 6), std({ color: '#8a6440' }));
+  umbPole.position.set(1.8, 1.25, -1.2);
+  lounge.add(umb, umbPole);
+  lounge.position.set(9.0, 0, -4.6);
+  group.add(lounge);
+  obstacles.push({ x: 9.0, z: -4.6, r: 1.4 });
+
+  // ---------------- Lichterketten (von der Laube zu Pfosten/Bäumen) + Laternen
   const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff2c8', emissive: '#ffcf6a', emissiveIntensity: 0.3 });
-  const wire = new THREE.LineBasicMaterial({ color: '#2a2420' });
   const chains: [THREE.Vector3, THREE.Vector3][] = [
-    [new THREE.Vector3(-r.w / 2, 3.1, -2.6), new THREE.Vector3(r.w / 2, 3.1, -1.2)],
-    [new THREE.Vector3(-r.w / 2, 3.1, 1.0), new THREE.Vector3(r.w / 2, 3.1, 2.6)],
-    [new THREE.Vector3(-r.w / 2, 3.1, 3.8), new THREE.Vector3(r.w / 2, 3.1, 4.2)],
-    [new THREE.Vector3(-3.5, 3.2, -r.d / 2), new THREE.Vector3(-2.5, 3.2, r.d / 2)],
-    [new THREE.Vector3(3.2, 3.2, -r.d / 2), new THREE.Vector3(2.4, 3.2, r.d / 2)],
+    [new THREE.Vector3(-KS / 2, KH, -KS / 2), new THREE.Vector3(-9.5, 2.8, -3.2)],
+    [new THREE.Vector3(KS / 2, KH, -KS / 2), new THREE.Vector3(4.6 - PGW / 2, PGH, -0.9 - PGD / 2)],
+    [new THREE.Vector3(-KS / 2, KH, KS / 2), new THREE.Vector3(-4.2, 2.8, 4.6)],
+    [new THREE.Vector3(KS / 2, KH, KS / 2), new THREE.Vector3(7.6, 3.2, 3.6)],
+    [new THREE.Vector3(-4.2, 2.8, 4.6), new THREE.Vector3(-2.9, 2.9, z1 - 2.9)],
+    [new THREE.Vector3(7.6, 3.2, 3.6), new THREE.Vector3(2.9, 2.9, z1 - 2.9)],
+    [new THREE.Vector3(-2.9, 2.9, z1 - 2.9), new THREE.Vector3(2.9, 2.9, z1 - 2.9)],
   ];
-  const nb = chains.length * 16;
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), bulbMat, nb);
+  const N = 14;
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), bulbMat, chains.length * N);
   let bi = 0;
   const pts: number[] = [];
   for (const [a, b] of chains) {
-    const N = 16;
     let prev: THREE.Vector3 | null = null;
     for (let i = 0; i <= N; i++) {
       const t = i / N;
       const p = a.clone().lerp(b, t);
-      p.y -= Math.sin(t * Math.PI) * 0.55;
+      p.y -= Math.sin(t * Math.PI) * 0.45;
       if (prev) pts.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
       prev = p;
-      if (i > 0 && i < N + 1 && bi < nb) {
+      if (i > 0 && bi < chains.length * N) {
         m4.makeTranslation(p.x, p.y - 0.06, p.z);
         bulbs.setMatrixAt(bi++, m4);
       }
@@ -550,194 +716,82 @@ export function buildBahce(r: Box, low: boolean): BahceRoom {
   bulbs.count = bi;
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  group.add(new THREE.LineSegments(wg, wire), bulbs);
-  // Laternen an den Wegecken
+  group.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#2a2420' })), bulbs);
+  // Pfosten für die Kette über den Gartentischen
+  for (const x of [-2.9, 2.9]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.9, 8), timber);
+    p.position.set(x + (x < 0 ? -1.4 : 1.4), 1.45, z1 - 2.9);
+    group.add(p);
+  }
   const lanternGlass = new THREE.MeshStandardMaterial({ color: '#ffe6b0', emissive: '#ffb84a', emissiveIntensity: 0.2, transparent: true, opacity: 0.9 });
   const iron = std({ color: '#1e1e20', metalness: 0.5, roughness: 0.5 });
   for (const [x, z] of [
-    [-1.6, 3.4],
-    [0.4, 3.4],
-    [-2.6, -2.4],
-    [2.6, -2.4],
+    [-0.9, -4],
+    [0.9, -4],
+    [-0.9, 3.4],
+    [0.9, 3.4],
+    [-6.2, 1.6],
+    [6.4, -3],
   ]) {
     const l = new THREE.Group();
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.1, 8), iron);
-    post.position.y = 0.55;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.9, 8), iron);
+    post.position.y = 0.45;
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), lanternGlass);
-    box.position.y = 1.2;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.1, 4), iron);
-    cap.position.y = 1.36;
-    cap.rotation.y = Math.PI / 4;
-    l.add(post, box, cap);
+    box.position.y = 1.0;
+    const capL = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.1, 4), iron);
+    capL.position.y = 1.16;
+    capL.rotation.y = Math.PI / 4;
+    l.add(post, box, capL);
     l.position.set(x, 0, z);
     group.add(l);
   }
 
-  // ---------------- Teekanne auf dem kleinen Holzkohleofen (Semaver-Ecke an der Bank)
-  const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), std({ color: '#c0c0c4', metalness: 0.85, roughness: 0.25 }));
-  kettle.scale.y = 0.85;
-  kettle.position.set(r.w / 2 - 0.45, 0.62, r.d / 2 - 2.75);
-  group.add(kettle);
+  // ---------------- Fernseher im Garten: Holzwand hinter jedem Bildschirm
+  const tvWood = std({ color: '#5a3a22', roughness: 0.8 });
+  for (const t of tvs) {
+    const wall = new THREE.Group();
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.5, t.h + 0.5, 0.08), tvWood);
+    panel.position.z = -0.06;
+    wall.add(panel);
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, t.pos.y + t.h / 2 + 0.25, 0.1), tvWood);
+      post.position.set(sx * (t.w / 2 + 0.2), -(t.pos.y - (t.pos.y + t.h / 2 + 0.25) / 2), -0.1);
+      wall.add(post);
+    }
+    const roofT = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.8, 0.06, 0.45), tvWood);
+    roofT.position.set(0, t.h / 2 + 0.28, 0.12);
+    wall.add(roofT);
+    wall.position.copy(t.pos);
+    wall.rotation.y = t.rotY;
+    group.add(wall);
+  }
 
-  let t0 = 0;
   return {
     group,
-    floorMat: std({ map: lawnTex(r), roughness: 1 }),
-    wallMat: std({ map: stoneWallTex(), roughness: 0.95 }),
+    obstacles,
     setMode(mode) {
       const lit = mode !== 'day';
       bulbMat.emissiveIntensity = lit ? (mode === 'night' ? 2.4 : 1.5) : 0.3;
       lanternGlass.emissiveIntensity = lit ? (mode === 'night' ? 2.2 : 1.2) : 0.2;
+      glass.emissive.set(mode === 'night' ? '#7a5a28' : mode === 'evening' ? '#4a3418' : '#1c2a30');
     },
     update(dt, t) {
-      t0 += dt;
-      // Glut pulsiert
       emberMat.emissiveIntensity = 1.2 + Math.sin(t * 3.1) * 0.25 + Math.sin(t * 7.3) * 0.15;
-      if (glow) glow.intensity = 0.65 + Math.sin(t * 5.2) * 0.12 + Math.sin(t * 11) * 0.06;
-      // Wind in den Kronen
+      if (glow) glow.intensity = 0.8 + Math.sin(t * 5.2) * 0.14 + Math.sin(t * 11) * 0.07;
       for (const s of sway) {
         s.o.rotation.z = Math.sin(t * 0.8 + s.ph) * s.amp;
         s.o.rotation.x = Math.sin(t * 0.6 + s.ph * 1.7) * s.amp * 0.6;
       }
-      // Wasser
-      waterTex.offset.x += dt * 0.03;
-      waterTex.offset.y += dt * 0.02;
-      for (let i = 0; i < jets.length; i++) jets[i].scale.y = 0.92 + Math.sin(t * 6 + i) * 0.08;
-      // Rauch steigt, wird größer und blasser
+      poolTex.offset.x += dt * 0.02;
+      poolTex.offset.y += dt * 0.012;
       for (const s of puffs) {
         s.userData.age += dt;
-        const a = s.userData.age % 4;
-        const k = a / 4;
-        s.position.set(smokeOrigin.x + Math.sin(t * 0.7 + s.userData.age) * 0.15 + k * 0.4, smokeOrigin.y + k * 1.8, smokeOrigin.z + Math.cos(t * 0.5 + s.userData.age) * 0.12);
-        s.scale.setScalar(0.25 + k * 0.9);
-        s.material.opacity = Math.sin(k * Math.PI) * 0.22;
+        const k = (s.userData.age % 5) / 5;
+        if (s.userData.top) s.position.set(MX + Math.sin(t * 0.4 + s.userData.age) * 0.2 + k * 0.6, 3.9 + k * 2.6, MZ + Math.cos(t * 0.5 + s.userData.age) * 0.2);
+        else s.position.set(MX + 0.25 + k * 0.3, 1.25 + k * 0.8, MZ + Math.sin(t + s.userData.age) * 0.15);
+        s.scale.setScalar((s.userData.top ? 0.5 : 0.25) + k * (s.userData.top ? 1.6 : 0.8));
+        s.material.opacity = Math.sin(k * Math.PI) * (s.userData.top ? 0.28 : 0.18);
       }
-      void t0;
     },
   };
-}
-
-/**
- * Außenwelt für die Bahçe: ruhiges Wohnviertel (Mahalle) statt Hochhäusern und Verkehr –
- * zweistöckige Häuser mit Ziegeldächern, Gasse mit Kopfsteinpflaster, Bäume, Minarett in der Ferne.
- * Alles in wenigen Meshes (zusammengefasst).
- */
-export function buildMahalle(z1: number, cafeHalfW: number, facadeZ: number, low: boolean) {
-  const G = new THREE.Group();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), std({ color: '#7d8a5c', roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.04, z1 - 20);
-  G.add(ground);
-  // Gasse vor dem Haus
-  const lane = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 6),
-    std({
-      roughness: 1,
-      map: (() => {
-        const t = tex(256, 64, (g) => {
-          g.fillStyle = '#9a8f7e';
-          g.fillRect(0, 0, 256, 64);
-          for (let y = 0; y < 64; y += 10)
-            for (let x = (y / 10) % 2 ? 0 : 8; x < 256; x += 16) {
-              g.fillStyle = `hsl(32,${8 + Math.random() * 8}%,${48 + Math.random() * 14}%)`;
-              g.beginPath();
-              g.roundRect(x + 1, y + 1, 14, 8, 3);
-              g.fill();
-            }
-        });
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(40, 2);
-        return t;
-      })(),
-    }),
-  );
-  lane.rotation.x = -Math.PI / 2;
-  lane.position.set(0, 0.005, z1 + 3);
-  G.add(lane);
-  // Fenster-Textur für die Häuser
-  const facade = (col: string) =>
-    tex(256, 256, (g) => {
-      g.fillStyle = col;
-      g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 1500; i++) {
-        g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`;
-        g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-      }
-      for (const y of [40, 150])
-        for (const x of [36, 150]) {
-          g.fillStyle = '#3a4a58';
-          g.fillRect(x, y, 70, 80);
-          g.fillStyle = '#f4efe4';
-          g.fillRect(x - 6, y - 6, 82, 6);
-          g.fillRect(x + 33, y, 4, 80);
-          g.fillStyle = '#4a6a42';
-          g.fillRect(x - 18, y, 14, 80);
-          g.fillRect(x + 74, y, 14, 80);
-        }
-    });
-  const cols = ['#efe3cf', '#e8c9a8', '#dfe6e2', '#f0d9c8', '#e4d2a8', '#d8b8a0'];
-  const mats = cols.map((c) => std({ map: facade(c), roughness: 0.95 }));
-  const roofMat = std({ color: '#a8482e', roughness: 0.9, flatShading: true });
-  const house = (x: number, z: number, w: number, d: number, h: number, i: number, ry = 0) => {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats[i % mats.length]);
-    body.position.y = h / 2;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.3, 1.8, 4, 1), roofMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
-    roof.position.y = h + 0.9;
-    // Erker (Cumba) bei jedem zweiten Haus
-    g.add(body, roof);
-    if (i % 2 === 0) {
-      const cumba = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, h * 0.32, 0.8), mats[(i + 2) % mats.length]);
-      cumba.position.set(0, h * 0.68, d / 2 + 0.4);
-      g.add(cumba);
-    }
-    g.position.set(x, 0, z);
-    g.rotation.y = ry;
-    G.add(g);
-  };
-  let i = 0;
-  // Nachbarhäuser links/rechts vom Kahvehane
-  for (const s of [-1, 1]) {
-    house(s * (cafeHalfW + 4.2), facadeZ - 5, 7, 9, 6.2, i++);
-    house(s * (cafeHalfW + 11.5), facadeZ - 4, 7, 8, 5.4, i++);
-    if (!low) house(s * (cafeHalfW + 18.5), facadeZ - 4.5, 6.5, 8, 6.6, i++);
-  }
-  // hinter dem Hof (Norden)
-  for (let k = -2; k <= 2; k++) house(k * 8.5, facadeZ - 18, 7, 8, 5.8 + (k % 2) * 1.2, i++);
-  // gegenüber der Gasse (Süden)
-  for (let k = -3; k <= 3; k++) if (low ? k % 2 === 0 : true) house(k * 8 + 2, z1 + 10, 7, 7, 5.6 + ((k + 3) % 3) * 0.9, i++, Math.PI);
-  // Bäume
-  const trunkM = std({ color: '#6d5a44' });
-  const leafM = std({ color: '#4f7a35', flatShading: true });
-  for (const [x, z, s] of [
-    [-12, z1 + 5.5, 1.2],
-    [9, z1 + 5.8, 1.0],
-    [20, z1 + 6, 1.1],
-    [-24, z1 + 6, 1.3],
-    [-15, facadeZ - 12, 1.4],
-    [15, facadeZ - 12, 1.3],
-  ] as [number, number, number][]) {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.25 * s, 3 * s, 6), trunkM);
-    t.position.set(x, 1.5 * s, z);
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 * s, 1), leafM);
-    c.position.set(x, 3.6 * s, z);
-    G.add(t, c);
-  }
-  // Moschee in der Ferne
-  const stoneM = std({ color: '#d8d0c2', roughness: 1 });
-  const mosque = new THREE.Group();
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), stoneM);
-  dome.position.y = 10;
-  const base = new THREE.Mesh(new THREE.BoxGeometry(12, 10, 12), stoneM);
-  base.position.y = 5;
-  const min = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 26, 10), stoneM);
-  min.position.set(9, 13, 0);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3.5, 10), std({ color: '#6b7a8a' }));
-  cap.position.set(9, 27.7, 0);
-  mosque.add(dome, base, min, cap);
-  mosque.position.set(-30, 0, facadeZ - 55);
-  G.add(mosque);
-  return G;
 }

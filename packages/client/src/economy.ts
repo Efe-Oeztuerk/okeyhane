@@ -248,7 +248,7 @@ export function openMoneyTable(create: (stake: number) => void) {
 }
 
 /** Preise bei Ahmet an Geld-Tischen (wie auf dem Server) */
-export const ORDER_PRICE: Record<string, number> = { cay: 50, kahve: 100, kuruyemis: 80, su: 20, oralet: 50, sahlep: 120, icecek: 80 };
+export const ORDER_PRICE: Record<string, number> = { cay: 50, kahve: 100, kuruyemis: 80, su: 20, oralet: 50, sahlep: 120, icecek: 80, adana: 300 };
 
 /** Titel + Rahmen für HTML-Namen */
 export function nameBadge(look: any, name: string): HTMLElement {

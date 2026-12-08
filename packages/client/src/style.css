@@ -945,3 +945,32 @@ body.phone .mm-trow .w-mini, body.phone .mm-trow .mm-seats { display: none; }
   .mm-main { padding: 10px; }
 }
 .fps-meter { position: fixed; top: max(4px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60; font: 600 11px Inter, sans-serif; background: rgba(0,0,0,.6); color: #9fef9f; padding: 2px 8px; border-radius: 8px; pointer-events: none; }
+
+/* ===================================================================== Charakter-Editor (neu) */
+.editor.ed { background: radial-gradient(ellipse at 30% 40%, rgba(60,32,16,.82), rgba(8,4,2,.94)); backdrop-filter: blur(4px); }
+.editor.ed .card { background: var(--mm-glass); border: 1px solid var(--mm-line); border-radius: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55); grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.ed-left { min-height: 0; }
+.ed-stage { position: relative; flex: 1; min-height: 0; border-radius: 18px; overflow: hidden; background: radial-gradient(ellipse at 50% 38%, rgba(227,176,75,.28), rgba(0,0,0,0) 60%), radial-gradient(ellipse at 50% 100%, #2a170b, #120904 70%); box-shadow: inset 0 0 0 1px var(--mm-line); }
+.ed-stage .preview { position: absolute; inset: 0; height: 100% !important; background: none; border-radius: 0; }
+.ed-views { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 30px; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); }
+.ed-view { background: none; box-shadow: none; padding: 5px 12px; border-radius: 20px; font-size: 12.5px; font-weight: 600; }
+.ed-view.on { background: var(--mm-gold); color: #2a170b; }
+.ed-hint { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 11.5px; opacity: .55; pointer-events: none; }
+.ed-emotes button { border-radius: 30px; }
+.ed-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.ed-tab { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 30px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); font-size: 13px; }
+.ed-tab b { font-weight: 600; }
+.ed-tab.on { background: var(--mm-gold); color: #2a170b; box-shadow: none; }
+.editor.ed .opts label { display: block; margin-top: 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; }
+.editor.ed .chip { padding: 7px 13px; border-radius: 30px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: background .15s, transform .15s; }
+.editor.ed .chip:hover { background: rgba(255,255,255,.14); transform: translateY(-1px); }
+.editor.ed .chip.on { background: var(--mm-gold); color: #2a170b; box-shadow: none; }
+.editor.ed .swatch { width: 30px; height: 30px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); transition: transform .15s; }
+.editor.ed .swatch:hover { transform: scale(1.1); }
+.editor.ed .swatch.on { border-color: #f7d77e; box-shadow: 0 0 0 2px #2a170b, 0 0 12px rgba(227,176,75,.5); }
+.editor.ed input:not([type]) , .editor.ed .opts > input { background: rgba(255,255,255,.08); border: 1px solid var(--mm-line); color: var(--cream); border-radius: 12px; }
+body.phone .ed-tab b { display: none; }
+body.phone .ed-tab { padding: 6px 10px; font-size: 16px; }
+body.phone .ed-views { top: 6px; }
+body.phone .ed-view { padding: 4px 8px; font-size: 11px; }
+body.phone .ed-hint { display: none; }
