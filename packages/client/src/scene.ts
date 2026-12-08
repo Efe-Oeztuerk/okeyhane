@@ -14,6 +14,7 @@ import { mergeStatic, mergeChildren, collectRefs } from './batching.ts';
 import { GFX, FpsGuard } from './graphics.ts';
 import { buildRoomTheme, ROOM_IDS, type RoomTheme } from './rooms.ts';
 import { Seaside } from './seaside.ts';
+import { buildMahalle } from './bahce.ts';
 import { makeDrink } from './drinks.ts';
 import { settings, onSettings } from './settings.ts';
 import { sfx } from './sound.ts';
@@ -402,8 +403,8 @@ export class World {
     };
     this.classic.flag = picFrame(D.flag(), -3.4, 2.3, -d / 2 + 0.03, 0, 1.2, 0.8);
     for (let i = 0; i < 3; i++) this.classic.cat.portraits.push(picFrame(D.portrait(i + 1), -w / 2 + 0.03, 2.1, -2.4 + i * 1.1, Math.PI / 2, 0.55, 0.72));
-    for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 7), w / 2 - 0.03, 2.1, -4.1 + i * 0.8, -Math.PI / 2, 0.5, 0.66);
-    for (let i = 0; i < 2; i++) picFrame(D.portrait(i + 4), -w / 2 + 0.03, 2.1, 3.6 + i * 0.75, Math.PI / 2, 0.5, 0.66);
+    for (let i = 0; i < 2; i++) this.classic.cat.portraits.push(picFrame(D.portrait(i + 7), w / 2 - 0.03, 2.1, -4.1 + i * 0.8, -Math.PI / 2, 0.5, 0.66));
+    for (let i = 0; i < 2; i++) this.classic.cat.portraits.push(picFrame(D.portrait(i + 4), -w / 2 + 0.03, 2.1, 3.6 + i * 0.75, Math.PI / 2, 0.5, 0.66));
     // Kilims
     const k1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.1), new THREE.MeshStandardMaterial({ map: D.kilim(1), roughness: 1 }));
     k1.position.set(-w / 2 + 0.02, 1.7, 2.2);
@@ -624,7 +625,19 @@ export class World {
   private seaside: Seaside | null = null;
   private rain: THREE.LineSegments | null = null;
   /** Außenwelt passend zum Raum: Meer statt Straße, Regen */
+  private mahalle: THREE.Group | null = null;
   private setOutside(th: RoomTheme | null) {
+    const mah = th?.outside === 'mahalle';
+    if (mah && !this.mahalle) {
+      this.mahalle = buildMahalle(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
+      mergeStatic(this.mahalle, { bySignature: true });
+      this.scene.add(this.mahalle);
+    }
+    if (this.mahalle && !mah) {
+      this.scene.remove(this.mahalle);
+      disposeTree(this.mahalle);
+      this.mahalle = null;
+    }
     const sea = th?.outside === 'sea';
     if (sea && !this.seaside) {
       this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW);
@@ -636,8 +649,8 @@ export class World {
       disposeTree(this.seaside.group);
       this.seaside = null;
     }
-    this.city?.setStreet(!sea);
-    for (const o of this.farStreet) o.visible = !sea;
+    this.city?.setStreet(!sea && !mah);
+    for (const o of this.farStreet) o.visible = !sea && !mah;
     if (th?.rain && !this.rain && !ECO) {
       const n = Math.round(1100 * GFX.particles);
       const pos = new Float32Array(n * 6);
@@ -997,6 +1010,7 @@ export class World {
     const sp = SPOTS[spot];
     const meshes: THREE.Object3D[] = [];
     const wood = new THREE.MeshStandardMaterial({ color: '#5b3a22', roughness: 0.6 });
+    this.tableWoods.push(wood);
     const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 1.2), wood);
     top.position.set(sp.x, TABLE_Y - 0.03, sp.z);
     top.castShadow = top.receiveShadow = true;
@@ -1102,7 +1116,9 @@ export class World {
   private chair() {
     const g = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#7a4b2a', roughness: 0.7 });
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.42), new THREE.MeshStandardMaterial({ color: '#9a6a3a' }));
+    const seatMat = new THREE.MeshStandardMaterial({ color: '#9a6a3a' });
+    this.chairMats.push({ wood, seat: seatMat });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.42), seatMat);
     seat.position.y = 0.45;
     g.add(seat);
     for (const [x, z] of [
@@ -1250,6 +1266,7 @@ export class World {
     if (mode === this.dayMode) return;
     this.dayMode = mode;
     this.seaside?.setMode(mode as any);
+    this.theme?.setMode?.(mode as any);
     (this.windowMesh.material as THREE.MeshBasicMaterial).map = D.cityWindow(mode as any);
     (this.windowMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
     const skyM = this.skyDome.material as THREE.MeshBasicMaterial;
@@ -1326,6 +1343,9 @@ export class World {
   private orbitT = 0;
   private lampPos: [number, number][] = [];
   private themes = new Map<string, RoomTheme>();
+  /** Holz der Spieltische und Stühle (Farbe je Welt) */
+  private tableWoods: THREE.MeshStandardMaterial[] = [];
+  private chairMats: { wood: THREE.MeshStandardMaterial; seat: THREE.MeshStandardMaterial }[] = [];
   private theme: RoomTheme | null = null;
   private roomNow = 'classic';
   private classicMats: { floor: THREE.Material; wall: THREE.Material; ceil: THREE.Material } | null = null;
@@ -1386,6 +1406,15 @@ export class World {
       tv.h = (nw * 9) / 16;
     }
     for (const l of c.lampLights) l.color.set(th?.lampColor ?? '#ffcf8a');
+    if (c.ceil) c.ceil.visible = !th?.openSky;
+    // Möbel passend zur Welt
+    const f = th?.furniture;
+    for (const m of this.tableWoods) m.color.set(f?.table ?? '#5b3a22');
+    for (const m of this.chairMats) {
+      m.wood.color.set(f?.chair ?? '#7a4b2a');
+      m.seat.color.set(f?.seat ?? '#9a6a3a');
+      m.seat.roughness = f?.seatRough ?? 1;
+    }
     this.setOutside(th);
     this.dayMode = '';
     this.applyTimeOfDay();

@@ -3,8 +3,9 @@
 // Prozedural gebaut (keine Downloads), sparsam: höchstens ein zusätzliches Licht.
 
 import * as THREE from 'three';
-import { buildDeluxe } from './deluxe.ts';
+import { buildDeluxe, buildAquarium } from './deluxe.ts';
 import { woodFloor } from './decor.ts';
+import { buildBahce } from './bahce.ts';
 
 export interface RoomTheme {
   group: THREE.Group;
@@ -23,7 +24,13 @@ export interface RoomTheme {
   /** Regen draußen */
   rain?: boolean;
   /** Außenwelt: 'sea' = Bosporus-Ufer statt Straße */
-  outside?: 'sea';
+  outside?: 'sea' | 'mahalle';
+  /** offener Himmel (keine Decke) */
+  openSky?: boolean;
+  /** Möbel passend zur Welt (Farben für Tische und Stühle) */
+  furniture?: { table: string; chair: string; seat: string; seatRough?: number };
+  /** Tageszeit-Wechsel (Lichterketten usw.) */
+  setMode?(mode: 'day' | 'evening' | 'night'): void;
   update?(dt: number, t: number): void;
 }
 
@@ -295,6 +302,7 @@ function buildEski(r: Box, low: boolean): RoomTheme {
     hide: [],
     lampColor: '#ffb86a',
     lampMul: 0.92,
+    furniture: { table: '#4a2e1a', chair: '#5a3a22', seat: '#7a5a3a' },
     update(dt) {
       ph += dt;
       const f = 0.75 + Math.sin(ph * 9) * 0.12 + Math.sin(ph * 23) * 0.08;
@@ -439,6 +447,7 @@ function buildGece(r: Box, lamps: [number, number][], windows: { x: number; z: n
     hide: ['bands', 'portraits', 'lamps', 'sign', 'fan'],
     lampColor: '#ff9f4a',
     lampMul: 0.62,
+    furniture: { table: '#3a2418', chair: '#3a2418', seat: '#7a1e2a', seatRough: 0.6 },
     forceMode: 'night',
     rain: true,
     update(dt) {
@@ -599,6 +608,7 @@ function buildModern(r: Box, lamps: [number, number][]): RoomTheme {
     flagWest: true,
     lampColor: '#ffe6c4',
     lampMul: 1,
+    furniture: { table: '#1e1e1e', chair: '#3a281c', seat: '#6b6b6b' },
   };
 }
 
@@ -807,6 +817,11 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
   }
   nazar.position.set(0.0, r.h - 0.4, 4.2);
   group.add(nazar);
+  // Aquarium an der Westwand (weißer Schrank, Messingkante)
+  const aqu = buildAquarium(false, std({ color: '#f2efe6', roughness: 0.5 }), std({ color: '#c99a3e', metalness: 0.7, roughness: 0.3 }), [1.7, 0.8, 0.44]);
+  aqu.group.position.set(-r.w / 2 + 0.22 + 0.06, 0, 1.6);
+  aqu.group.rotation.y = Math.PI / 2;
+  group.add(aqu.group);
   // weiße Emaille-Pendel (wie in Fischerlokalen)
   const enamel = std({ color: '#f4f4f0', roughness: 0.3 });
   for (const [x, z] of lamps) {
@@ -831,9 +846,11 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
     ceilMat: std({ color: '#e9e4d8', roughness: 0.9 }),
     hide: ['bands', 'portraits', 'lamps', 'fan', 'windows'],
     outside: 'sea',
+    furniture: { table: '#6a3f24', chair: '#f2efe6', seat: '#2f4f7a' },
     lampColor: '#ffe8c4',
     lampMul: 1.05,
-    update(dt) {
+    update(dt, t) {
+      aqu.update(dt, t);
       tt += dt;
       const span = PW - 0.6;
       ferry.position.z = 0.2 - span / 2 + (((tt * 0.06) % 1) * span);
@@ -848,7 +865,7 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
 }
 
 // =============================================================== Auswahl
-export const ROOM_IDS = ['room_eski', 'room_gece', 'room_modern', 'room_bogaz', 'room_deluxe'] as const;
+export const ROOM_IDS = ['room_eski', 'room_gece', 'room_modern', 'room_bogaz', 'room_bahce', 'room_deluxe'] as const;
 
 export function buildRoomTheme(id: string, r: Box, lamps: [number, number][], windows: { x: number; z: number }[], low: boolean): RoomTheme | null {
   switch (id) {
@@ -860,6 +877,22 @@ export function buildRoomTheme(id: string, r: Box, lamps: [number, number][], wi
       return buildModern(r, lamps);
     case 'room_bogaz':
       return buildBogaz(r, lamps);
+    case 'room_bahce': {
+      const b = buildBahce(r, low);
+      return {
+        group: b.group,
+        floorMat: b.floorMat,
+        wallMat: b.wallMat,
+        hide: ['beams', 'bands', 'portraits', 'lamps', 'fan', 'sign', 'windows'],
+        openSky: true,
+        outside: 'mahalle',
+        lampColor: '#ffd9a0',
+        lampMul: 0.55,
+        furniture: { table: '#9a7048', chair: '#4a6a42', seat: '#c9a46a' },
+        update: b.update,
+        setMode: b.setMode,
+      };
+    }
     case 'room_deluxe': {
       const d = buildDeluxe(r, lamps, low);
       return {
@@ -870,6 +903,7 @@ export function buildRoomTheme(id: string, r: Box, lamps: [number, number][], wi
         hide: ['beams', 'bands', 'portraits', 'lamps', 'fan', 'sign'],
         giantTv: true,
         flagWest: true,
+        furniture: { table: '#2a1810', chair: '#2a1810', seat: '#5a1e1e', seatRough: 0.42 },
         lampColor: '#ffc988',
         lampMul: 1,
         update: d.update,

@@ -139,7 +139,7 @@ const M_SHOP: ShopItem[] = (
     ['fx_slam', 'fx', 10000, 1], ['fx_sparks', 'fx', 20000, 2], ['fx_fire', 'fx', 35000, 4], ['fx_gold', 'fx', 60000, 6],
     ['lvl_cirak', 'title', 0, 3], ['lvl_usta', 'title', 0, 10], ['lvl_efsane', 'title', 0, 25],
     ['title_abi', 'title', 15000, 1], ['title_sultan', 'title', 100000, 5], ['title_aga', 'title', 250000, 8], ['title_kral', 'title', 500000, 12],
-    ['room_eski', 'room', 200000, 3], ['room_gece', 'room', 300000, 5], ['room_modern', 'room', 500000, 7], ['room_bogaz', 'room', 750000, 8],
+    ['room_eski', 'room', 200000, 3], ['room_gece', 'room', 300000, 5], ['room_modern', 'room', 500000, 7], ['room_bahce', 'room', 400000, 6], ['room_bogaz', 'room', 750000, 8],
     ['room_deluxe', 'room', 1000000, 10],
     ['frame_bronze', 'frame', 5000, 1], ['frame_silver', 'frame', 15000, 2], ['frame_gold', 'frame', 40000, 4], ['frame_fire', 'frame', 75000, 6], ['frame_diamond', 'frame', 120000, 8],
   ] as const

@@ -3,6 +3,7 @@
 // Alles prozedural (keine Downloads) und sparsam: wenige Lichter, einfache Geometrie.
 
 import * as THREE from 'three';
+import { GFX } from './graphics.ts';
 
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]) {
   const c = document.createElement('canvas');
@@ -151,6 +152,53 @@ function waterBack() {
   });
 }
 
+/** VIP: dunkle Nussbaum-Boiserie mit hohen Feldern, Goldlinie und osmanischem Ornament in der Mitte */
+function boiserie() {
+  return tex(
+    256,
+    512,
+    (g) => {
+      g.fillStyle = '#23140b';
+      g.fillRect(0, 0, 256, 512);
+      for (let i = 0; i < 90; i++) {
+        g.strokeStyle = `rgba(70,40,20,${0.15 + Math.random() * 0.25})`;
+        g.lineWidth = 1 + Math.random() * 2;
+        const x = Math.random() * 256;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.bezierCurveTo(x + 6, 170, x - 6, 340, x + 3, 512);
+        g.stroke();
+      }
+      // Feld mit Schattenkante und Goldlinie
+      g.strokeStyle = 'rgba(0,0,0,0.6)';
+      g.lineWidth = 10;
+      g.strokeRect(22, 30, 212, 452);
+      g.strokeStyle = 'rgba(214,170,90,0.55)';
+      g.lineWidth = 2;
+      g.strokeRect(32, 40, 192, 432);
+      // Ornament (Lale/Tulpe) mittig
+      g.save();
+      g.translate(128, 256);
+      g.strokeStyle = 'rgba(214,170,90,0.5)';
+      g.fillStyle = 'rgba(214,170,90,0.12)';
+      g.lineWidth = 2;
+      for (const m of [1, -1]) {
+        g.beginPath();
+        g.moveTo(0, 40);
+        g.bezierCurveTo(m * 30, 10, m * 26, -30, 0, -52);
+        g.fill();
+        g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(0, 40);
+      g.lineTo(0, 70);
+      g.stroke();
+      g.restore();
+    },
+    [16, 1],
+  );
+}
+
 function signDeluxe() {
   return tex(1024, 220, (g) => {
     g.clearRect(0, 0, 1024, 220);
@@ -164,7 +212,7 @@ function signDeluxe() {
     g.font = 'italic 54px Georgia, serif';
     g.shadowBlur = 18;
     g.fillStyle = '#f2c14e';
-    g.fillText('— Deluxe —', 512, 180);
+    g.fillText('— VIP Salonu —', 512, 180);
   });
 }
 
@@ -189,7 +237,8 @@ export function buildDeluxe(room: { w: number; d: number; h: number }, lamps: [n
   const glow = (c: string) => new THREE.MeshBasicMaterial({ color: c });
 
   const floorMat = new THREE.MeshStandardMaterial({ map: marbleFloor(), roughness: 0.16, metalness: 0.05 });
-  const wallMat = new THREE.MeshStandardMaterial({ map: damask(), roughness: 0.8 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: boiserie(), roughness: 0.55 });
+  void damask;
   const ceilMat = new THREE.MeshStandardMaterial({ color: '#2a1a10', roughness: 0.7 });
 
   // Vertäfelung + Goldleiste an drei Wänden
@@ -310,10 +359,64 @@ export function buildDeluxe(room: { w: number; d: number; h: number }, lamps: [n
   group.add(shelf2);
 
   // ---------------- Aquarium an der Westwand
+  const aqu = buildAquarium(low, walnut, brass);
+  const aq = aqu.group;
+  const AD = aqu.depth;
+  aq.position.set(-w / 2 + AD / 2 + 0.06, 0, -1.4);
+  aq.rotation.y = Math.PI / 2;
+  group.add(aq);
+
+  // Große Palmen in Messingtöpfen
+  const palm = (x: number, z: number) => {
+    const p = new THREE.Group();
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.5, 20), brass);
+    pot.position.y = 0.25;
+    p.add(pot);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2a', roughness: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 8), trunkMat);
+      seg.position.set(Math.sin(i * 0.3) * 0.03, 0.55 + i * 0.2, 0);
+      p.add(seg);
+    }
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 0.7, side: THREE.DoubleSide, emissive: '#0d2a10', emissiveIntensity: 0.3 });
+    for (let i = 0; i < 9; i++) {
+      const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.2, 6, 1), leafMat);
+      const pos = leaf.geometry.attributes.position;
+      for (let k = 0; k < pos.count; k++) {
+        const x2 = pos.getX(k) + 0.45;
+        pos.setY(k, pos.getY(k) * (1 - x2 / 1.0) - x2 * x2 * 0.45);
+        pos.setX(k, x2);
+      }
+      leaf.geometry.computeVertexNormals();
+      leaf.rotation.y = (i / 9) * Math.PI * 2;
+      leaf.rotation.z = 0.35;
+      leaf.position.y = 1.75;
+      p.add(leaf);
+    }
+    p.position.set(x, 0, z);
+    group.add(p);
+  };
+  palm(-w / 2 + 0.5, -d / 2 + 0.5);
+  palm(w / 2 - 0.5, -d / 2 + 1.6);
+
+  let t0 = 0;
+  return {
+    group,
+    floorMat,
+    wallMat,
+    ceilMat,
+    update(dt: number, t: number) {
+      t0 += dt;
+      aqu.update(dt, t);
+    },
+  };
+}
+
+/** Aquarium mit Fischen, Pflanzen und Blasen (Ursprung = Boden vor der Wand, Rückwand bei -z) */
+export function buildAquarium(low: boolean, walnut: THREE.Material, brass: THREE.Material, size: [number, number, number] = [2.0, 0.95, 0.48]) {
+  const glow = (c: string) => new THREE.MeshBasicMaterial({ color: c });
+  const [AW, AH, AD] = size;
   const aq = new THREE.Group();
-  const AW = 2.0,
-    AH = 0.95,
-    AD = 0.48;
   const cab = new THREE.Mesh(new THREE.BoxGeometry(AW + 0.1, 0.78, AD + 0.08), walnut);
   cab.position.y = 0.39;
   const cabTrim = new THREE.Mesh(new THREE.BoxGeometry(AW + 0.12, 0.03, AD + 0.1), brass);
@@ -380,56 +483,15 @@ export function buildDeluxe(room: { w: number; d: number; h: number }, lamps: [n
   const lidGlow = new THREE.Mesh(new THREE.BoxGeometry(AW - 0.1, 0.01, 0.06), glow('#d8f4ff'));
   lidGlow.position.set(0, 0.8 + AH - 0.01, 0);
   aq.add(lid, lidGlow);
-  if (!low) {
+  if (!low && GFX.high) {
     const al = new THREE.PointLight('#5fc8ff', 1.2, 3.2, 2);
     al.position.set(0, 1.4, 0.5);
     aq.add(al);
   }
-  aq.position.set(-w / 2 + AD / 2 + 0.06, 0, -1.4);
-  aq.rotation.y = Math.PI / 2;
-  group.add(aq);
-
-  // Große Palmen in Messingtöpfen
-  const palm = (x: number, z: number) => {
-    const p = new THREE.Group();
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.5, 20), brass);
-    pot.position.y = 0.25;
-    p.add(pot);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2a', roughness: 0.9 });
-    for (let i = 0; i < 6; i++) {
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 8), trunkMat);
-      seg.position.set(Math.sin(i * 0.3) * 0.03, 0.55 + i * 0.2, 0);
-      p.add(seg);
-    }
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 0.7, side: THREE.DoubleSide, emissive: '#0d2a10', emissiveIntensity: 0.3 });
-    for (let i = 0; i < 9; i++) {
-      const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.2, 6, 1), leafMat);
-      const pos = leaf.geometry.attributes.position;
-      for (let k = 0; k < pos.count; k++) {
-        const x2 = pos.getX(k) + 0.45;
-        pos.setY(k, pos.getY(k) * (1 - x2 / 1.0) - x2 * x2 * 0.45);
-        pos.setX(k, x2);
-      }
-      leaf.geometry.computeVertexNormals();
-      leaf.rotation.y = (i / 9) * Math.PI * 2;
-      leaf.rotation.z = 0.35;
-      leaf.position.y = 1.75;
-      p.add(leaf);
-    }
-    p.position.set(x, 0, z);
-    group.add(p);
-  };
-  palm(-w / 2 + 0.5, -d / 2 + 0.5);
-  palm(w / 2 - 0.5, -d / 2 + 1.6);
-
-  let t0 = 0;
   return {
-    group,
-    floorMat,
-    wallMat,
-    ceilMat,
+    group: aq,
+    depth: AD,
     update(dt: number, t: number) {
-      t0 += dt;
       for (const f of fishes) {
         const x = Math.sin(t * f.sp + f.ph) * (AW / 2 - 0.12);
         const vx = Math.cos(t * f.sp + f.ph) * f.sp;
@@ -445,3 +507,4 @@ export function buildDeluxe(room: { w: number; d: number; h: number }, lamps: [n
     },
   };
 }
+

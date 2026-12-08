@@ -87,6 +87,11 @@ export function showPreview(box: HTMLElement, kind: string, item: string | null,
     ce.rotation.x = Math.PI / 2;
     ce.position.y = R.h;
     root.add(fl, ce);
+    if (th?.openSky) {
+      ce.visible = false;
+      scene.background = new THREE.Color('#8fc0e8');
+    }
+    th?.setMode?.('evening');
     for (const [x, z, ry, len] of [
       [0, -R.d / 2, 0, R.w],
       [-R.w / 2, 0, Math.PI / 2, R.d],

@@ -24,6 +24,13 @@ interface Meta {
 }
 
 export const SHOP_META: Record<string, Meta> = {
+  room_bahce: {
+    tr: 'Mangallı Bahçe',
+    de: 'Bahçe mit Mangal',
+    dTr: 'Açık gökyüzü altında avlu: çimen, taş yol, asma çardak, meyve ağaçları, çeşme, ışık zincirleri ve közde mangal.',
+    dDe: 'Innenhof unter freiem Himmel: Rasen, Steinwege, Weinlaube, Obstbäume, Brunnen, Lichterketten und ein glühender Mangal.',
+    swatch: 'linear-gradient(135deg,#5f8a3a,#c8a46a 55%,#ff7a2a)',
+  },
   room_eski: {
     tr: 'Eski Kahvehane',
     de: 'Eski Kahvehane (Alt)',
@@ -53,10 +60,10 @@ export const SHOP_META: Record<string, Meta> = {
     swatch: 'linear-gradient(135deg,#6fb4e8,#f4f1ea 50%,#1f4f9a)',
   },
   room_deluxe: {
-    tr: 'Deluxe Kahvehane',
-    de: 'Deluxe-Kahvehane',
-    dTr: 'Mermer zemin, avize, akvaryum, dev ekran, ışıklı bar. Masana gelen herkes senin kahvehaneni görür.',
-    dDe: 'Marmorboden, Kronleuchter, Aquarium, Riesenbildschirm, Leuchtbar. Alle an deinem Tisch sehen dein Kahvehane.',
+    tr: 'VIP Okey Salonu',
+    de: 'VIP-Okey-Salon',
+    dTr: 'Koyu ceviz lambri, mermer zemin, deri sandalyeler, avize, akvaryum, dev ekran ve dolaylı sıcak ışık.',
+    dDe: 'Dunkle Nussbaum-Täfelung, Marmorboden, Lederstühle, Kronleuchter, Aquarium, Riesenbildschirm und warmes indirektes Licht.',
     swatch: 'linear-gradient(135deg,#173328,#c99a3e 55%,#173328)',
   },
   tiles_ebony: { tr: 'Abanoz Taşlar', de: 'Ebenholz-Steine', dTr: 'Koyu ahşap kenarlar', dDe: 'Dunkle Holzkanten', swatch: 'linear-gradient(135deg,#3a2416,#1d120a)' },
