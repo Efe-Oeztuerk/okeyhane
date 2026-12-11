@@ -42,14 +42,14 @@ function waveTex() {
 }
 
 /** gemeinsames Fenstermaterial der Yalıs (leuchtet abends) */
-const yaliWin = () => new THREE.MeshStandardMaterial({ color: '#25323c', roughness: 0.15, metalness: 0.4, emissive: '#000000' });
+export const yaliWin = () => new THREE.MeshStandardMaterial({ color: '#25323c', roughness: 0.15, metalness: 0.4, emissive: '#000000' });
 
 /**
  * Yalı (hölzernes Ufer-Herrenhaus): Steinsockel am Wasser, Holzfassade (Bretter), vorkragender Erker (Cumba)
  * im Obergeschoss, weiße Fensterrahmen mit Läden, weiter Dachüberstand und Walmdach mit Tonziegeln.
  * Lokale Koordinaten: Front = +Z, Boden y = 0, Mitte x = 0.
  */
-function yali(w: number, h: number, d: number, tint: string, win: THREE.MeshStandardMaterial) {
+export function yali(w: number, h: number, d: number, tint: string, win: THREE.MeshStandardMaterial) {
   const g = new THREE.Group();
   const stone = pbr('wood_inlaid_stone_wall', { tint: '#d8d0c0' });
   const wood = pbr('weathered_plank_siding', { tint, rough: 0.85 });
@@ -121,7 +121,7 @@ function yali(w: number, h: number, d: number, tint: string, win: THREE.MeshStan
 }
 
 /** Istanbuler Gusseisen-Laterne (wie im Viertel) */
-function lantern(iron: THREE.Material, glass: THREE.MeshBasicMaterial) {
+export function lantern(iron: THREE.Material, glass: THREE.MeshBasicMaterial) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.6, 8), iron);
   base.position.y = 0.3;

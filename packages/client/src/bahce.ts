@@ -4,6 +4,9 @@
 
 import * as THREE from 'three';
 import { GFX } from './graphics.ts';
+import { leafTree, cypressGeo, cypressMat } from './foliage.ts';
+import { yali } from './seaside.ts';
+import { pbr, texBox, hipRoof } from './pbr.ts';
 
 type Box = { w: number; d: number; h: number };
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
@@ -201,40 +204,21 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   group.add(stones);
 
   // ---------------- Villa im Norden mit Terrasse und Pool
-  const white = std({ color: '#f2f0ea', roughness: 0.7 });
-  const stoneClad = std({ color: '#8d8478', roughness: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: '#7a9aa8', roughness: 0.1, metalness: 0.35, emissive: '#1c2a30' });
-  const frame = std({ color: '#2a2a2a', roughness: 0.5 });
+  // traditionelles Konak statt moderner Villa: Steinsockel, Holzfassade mit Erker, Walmdach mit Ziegeln
   const villa = new THREE.Group();
   const VZ = -r.d / 2 - 6.5;
-  const g0 = new THREE.Mesh(new THREE.BoxGeometry(18, 3.2, 7), stoneClad);
-  g0.position.set(0, 1.6, VZ);
-  const gl0 = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.7), glass);
-  gl0.position.set(0, 1.45, VZ + 3.51);
-  villa.add(g0, gl0);
-  for (let i = 0; i <= 6; i++) {
-    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 0.08), frame);
-    mul.position.set(-7.5 + i * 2.5, 1.45, VZ + 3.53);
-    villa.add(mul);
-  }
-  const g1 = new THREE.Mesh(new THREE.BoxGeometry(14, 3, 8.4), white);
-  g1.position.set(-1.5, 4.7, VZ + 0.3);
-  const gl1 = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), glass);
-  gl1.position.set(-1.5, 4.6, VZ + 4.51);
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 9.2), white);
-  slab.position.set(0, 3.25, VZ + 0.6);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(15, 0.3, 9.4), white);
-  roof.position.set(-1.5, 6.35, VZ + 0.4);
-  villa.add(g1, gl1, slab, roof);
-  // Glasgeländer am Balkon
-  const railGlass = new THREE.MeshStandardMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.25, roughness: 0.05 });
-  const rail = new THREE.Mesh(new THREE.PlaneGeometry(19.6, 0.9), railGlass);
-  rail.position.set(0, 3.85, VZ + 5.15);
-  villa.add(rail);
+  const konak = yali(18, 7.4, 7, '#ead9bb', glass);
+  konak.position.set(0, 0, VZ);
+  villa.add(konak);
+  // überdachter Eingang (Sundurma) mit Holzsäulen zur Terrasse
+  const porchWood = pbr('weathered_planks', { tint: '#a8805a' });
+  for (const px of [-2.2, 2.2]) villa.add(texBox(0.2, 2.6, 0.2, px, 1.3, VZ + 5.2, porchWood, 1));
+  villa.add(texBox(5, 0.14, 2.2, 0, 2.66, VZ + 4.4, porchWood, 1));
+  const porchRoof = new THREE.Mesh(hipRoof(-2.7, 2.7, VZ + 3.4, VZ + 5.7, 2.73, 0.7, 1.5), pbr('clay_roof_tiles_02', { side: THREE.DoubleSide }));
+  villa.add(porchRoof);
   // Holzdeck vor der Villa
-  const deckMat = std({ color: '#a07850', roughness: 0.85 });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.12, 3.2), deckMat);
-  deck.position.set(0, 0.06, VZ + 5.1);
+  const deck = texBox(20, 0.12, 3.2, 0, 0.06, VZ + 5.1, pbr('cobblestone_floor_01', { tint: '#e8dfcc' }), 2);
   villa.add(deck);
   group.add(villa);
   // Pool (West der Terrasse)
@@ -416,35 +400,20 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   // ---------------- Bäume: Olive, Zitrone, Platane über der Tavla-Ecke, Zypressenreihen
   const bark = std({ color: '#6d5a44', roughness: 1 });
   const tree = (x: number, z: number, crown: string, fruit: string | null, s = 1, wide = 1) => {
-    const t = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.2 * s, 2.3 * s, 8), bark);
-    trunk.position.y = 1.15 * s;
-    trunk.castShadow = true;
-    t.add(trunk);
-    const crownG = new THREE.Group();
-    const cm = std({ color: crown, roughness: 0.9, flatShading: true });
-    for (let i = 0; i < 7; i++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry((0.6 + Math.random() * 0.4) * s, 1), cm);
-      const a = (i / 7) * Math.PI * 2;
-      c.position.set(Math.cos(a) * 0.7 * s * wide, (2.6 + Math.random() * 0.6) * s, Math.sin(a) * 0.7 * s * wide);
-      c.castShadow = true;
-      crownG.add(c);
-    }
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85 * s, 1), cm);
-    top.position.y = 3.2 * s;
-    crownG.add(top);
+    const dark = new THREE.Color(crown).multiplyScalar(0.55).getStyle();
+    const light = new THREE.Color(crown).lerp(new THREE.Color('#d8e08a'), 0.25).getStyle();
+    const { group: t, crown: crownG } = leafTree({ s, wide, light, dark, seed: Math.abs(x * 3 + z) + 1, detail: low ? 2 : 3, bark });
     if (fruit) {
       const fr = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06 * s, 8, 6), std({ color: fruit, roughness: 0.5 }), 24);
       for (let i = 0; i < 24; i++) {
         const a = Math.random() * Math.PI * 2;
-        const rr = (0.85 + Math.random() * 0.5) * s * wide;
+        const rr = (0.95 + Math.random() * 0.45) * s * wide;
         m4.makeTranslation(Math.cos(a) * rr, (2.3 + Math.random() * 1.0) * s, Math.sin(a) * rr);
         fr.setMatrixAt(i, m4);
       }
       crownG.add(fr);
     }
-    t.add(crownG);
-    sway.push({ o: crownG, ph: Math.random() * 6, amp: 0.022 });
+    sway.push({ o: crownG, ph: Math.random() * 6, amp: 0.018 });
     t.position.set(x, 0, z);
     group.add(t);
     obstacles.push({ x, z, r: 0.45 * s });
@@ -454,12 +423,12 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   tree(7.6, 3.6, '#4f7a35', null, 1.45, 1.3); // Platane über der Tavla-Ecke
   if (!low) tree(-3.4, z1 - 1.6, '#5a8a3a', null, 0.85);
   // Zypressen (Reihen am Rand)
-  const cyp = new THREE.InstancedMesh(new THREE.ConeGeometry(0.55, 5.2, 8), std({ color: '#2f4f28', roughness: 1, flatShading: true }), 20);
+  const cyp = new THREE.InstancedMesh(cypressGeo(), cypressMat, 20);
   let ci = 0;
   for (const x of [-12.5, 12.5])
     for (let z = -8; z < z1; z += low ? 3.2 : 2.2) {
       if (ci >= 20) break;
-      m4.makeTranslation(x + (Math.random() - 0.5) * 0.4, 2.6, z);
+      m4.compose(new THREE.Vector3(x + (Math.random() - 0.5) * 0.4, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3().setScalar(5 + Math.random() * 0.8));
       cyp.setMatrixAt(ci++, m4);
     }
   cyp.count = ci;
@@ -696,7 +665,7 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
     [new THREE.Vector3(-2.9, 2.9, z1 - 2.9), new THREE.Vector3(2.9, 2.9, z1 - 2.9)],
   ];
   const N = 14;
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), bulbMat, chains.length * N);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.026, 8, 6).scale(1, 1.2, 1), bulbMat, chains.length * N);
   let bi = 0;
   const pts: number[] = [];
   for (const [a, b] of chains) {
