@@ -1693,7 +1693,7 @@ export class World {
     if (key === 'ziplama' && seat === this.mySeat && this.seated === null && this.selfAvatar) {
       this.selfAvatar.emote(key, true);
       this.setThird('emote');
-      this.emoteCamT = 4.1;
+      this.emoteCamT = 5.9;
       return;
     }
     if (av && ring) av.ringNext = true;
@@ -1701,7 +1701,7 @@ export class World {
     // eigener Salto: für die Dauer in die 3. Person wechseln
     if (key === 'ziplama' && seat === this.mySeat) {
       this.setThird('emote');
-      this.emoteCamT = 4.1;
+      this.emoteCamT = 5.9;
     }
     if (key === 'tea') setTimeout(() => sfx.sip(), 800);
     if (key === 'nargile') setTimeout(() => sfx.smoke(), 1500);
