@@ -45,6 +45,9 @@ export function detectTier(): Tier {
   // Apple-Chips: Pro/Max/Ultra → ultra, sonst high
   if (/apple m[1-9] (pro|max|ultra)/.test(g)) return 'ultra';
   if (/apple/.test(g)) return 'high';
+  // integrierte AMD-Grafik mit Modellnummer („Radeon 780M Graphics“): starke Chips hoch, übrige mittel
+  const amd = g.match(/radeon(?:\(tm\))? (\d{3})m/);
+  if (amd) return /^(68|78|88|89)/.test(amd[1]) ? 'high' : 'medium';
   // integrierte Grafik (Intel, AMD Vega/"Radeon Graphics", Mali/Adreno auf Chromebooks): höchstens mittel
   if (/intel|uhd|iris|hd graphics|radeon\(tm\) graphics|radeon graphics|vega|mali|adreno|powervr/.test(g)) return 'medium';
   return 'high';

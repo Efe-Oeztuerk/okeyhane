@@ -41,6 +41,9 @@ export class City {
   private houseSlots: { x: number; y: number; z: number; rot: number; sc: number; tint: string }[] = [];
   /** erleuchtete Fenster (nur abends/nachts sichtbar) */
   private houseWins: THREE.InstancedMesh | null = null;
+  /** Straße/Viertel sichtbar (am Meer aus) – gilt auch für Teile, die erst später geladen werden */
+  private streetOn = true;
+  private houseMesh: THREE.InstancedMesh | null = null;
   private cars: Car[] = [];
   private sunDisc: THREE.Mesh;
   private moonDisc: THREE.Mesh;
@@ -321,6 +324,8 @@ export class City {
       });
       // kein Schatten empfangen: bei weichen Schatten (VSM) würden die Häuser sonst in die Schattenkarte gezeichnet
       im.computeBoundingSphere();
+      im.visible = this.streetOn;
+      this.houseMesh = im;
       this.group.add(im);
     }
     // Fensterlicht: Lage der Läden im Modell (x, y, z) und Größe
@@ -353,7 +358,7 @@ export class City {
         this.houseWins!.setColorAt(i, c.set(i % 6 === 0 ? '#ffe6b0' : i % 4 === 0 ? '#f5b25e' : '#ffcf7a'));
       });
       this.houseWins.computeBoundingSphere();
-      this.houseWins.visible = this.mode !== 'day';
+      this.houseWins.visible = this.mode !== 'day' && this.streetOn;
       this.group.add(this.houseWins);
     }
   }
@@ -404,7 +409,7 @@ export class City {
     this.mode = mode;
     const night = mode === 'night';
     const eve = mode === 'evening';
-    if (this.houseWins) this.houseWins.visible = night || eve;
+    if (this.houseWins) this.houseWins.visible = (night || eve) && this.streetOn;
     for (const car of this.cars) {
       car.lights[0].color.set(night || eve ? '#fff8d0' : '#d8d2bf');
       car.lights[2].color.set(night || eve ? '#fff8d0' : '#d8d2bf');
@@ -439,7 +444,8 @@ export class City {
 
   /** Straße und Häuser ein/aus (Sonne, Mond und Sterne bleiben) – z. B. am Bosporus */
   setStreet(on: boolean) {
-    for (const ch of this.group.children) if (ch !== this.sunDisc && ch !== this.moonDisc && ch !== this.stars) ch.visible = on;
+    this.streetOn = on;
+    for (const ch of this.group.children) if (ch !== this.sunDisc && ch !== this.moonDisc && ch !== this.stars) ch.visible = on && (ch !== this.houseWins || this.mode !== 'day');
   }
 
   /** Richtung des Mondes (für das Nachtlicht) */

@@ -24,7 +24,7 @@ import { settings, saveSettings, vol, TOUCH_BTNS, defaultAvatar, loadProfile, sa
 import { tileElement } from './tileArt.ts';
 import { isCompleteMelds, isCompletePairs, looseSum, rackIsFinished } from '@okeyhane/engine';
 import { CREDITS } from './models.ts';
-import { setupControls, popupMenu, closeMenu, keyHintLine, touchActive, PAD_HELP, openWheel, closeWheel, wheelIsOpen, menuIsOpen } from './controls.ts';
+import { setupControls, popupMenu, closeMenu, swallowNextClick, keyHintLine, touchActive, PAD_HELP, openWheel, closeWheel, wheelIsOpen, menuIsOpen } from './controls.ts';
 import { SPOTS, ORDER_ITEMS, type OrderItem } from './scene.ts';
 import { music as bgm, STATIONS } from './menuMusic.ts';
 import { spotify, parseSpotify } from './spotify.ts';
@@ -926,7 +926,11 @@ function modal(...children: (HTMLElement | string)[]) {
   document.body.classList.remove('chat-open');
   closeMenu();
   closeWheel();
-  const m = h('div', { class: 'modal', onclick: (e: MouseEvent) => e.target === m && m.remove() }, h('div', { class: 'panel' }, ...children, h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '12px' } }, h('button', { onclick: () => m.remove() }, 'OK'))));
+  // immer nur ein Fenster: ein neues ersetzt das alte (z. B. Shop → Welten)
+  closeOverlays('modal');
+  ui.querySelectorAll(':scope > .modal').forEach((o) => o.remove());
+  const m = h('div', { class: 'modal' }, h('div', { class: 'panel' }, ...children, h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '12px' } }, h('button', { onclick: () => m.remove() }, 'OK'))));
+  closeOnBackdrop(m, () => m.remove());
   m.addEventListener('keydown', (e) => {
     const ke = e as KeyboardEvent;
     if (ke.key === 'Escape') return m.remove();
@@ -1999,6 +2003,25 @@ function setChatOpen(open: boolean) {
   const log = els.chat?.querySelector('.log');
   if (open && log) log.scrollTop = log.scrollHeight;
   if (!open) (els.chat?.querySelector('input') as HTMLInputElement | null)?.blur();
+}
+
+/**
+ * Tippen/Klicken auf den Hintergrund neben dem Fenster schließt es.
+ * Über pointerdown/-up statt click: iOS meldet Klicks auf einfache Flächen sonst nicht zuverlässig;
+ * wer nur scrollt (Finger bewegt sich), schließt nichts.
+ */
+function closeOnBackdrop(bg: HTMLElement, close: () => void) {
+  let start: { x: number; y: number } | null = null;
+  bg.addEventListener('pointerdown', (e) => {
+    start = e.target === bg ? { x: e.clientX, y: e.clientY } : null;
+  });
+  bg.addEventListener('pointerup', (e) => {
+    if (start && e.target === bg && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 12) {
+      close();
+      swallowNextClick();
+    }
+    start = null;
+  });
 }
 
 /** Immer nur ein Fenster/Menü gleichzeitig: alles andere zu */
@@ -3863,6 +3886,16 @@ onWallet(() => {
     el.style.display = settings.showFps ? '' : 'none';
     if (settings.showFps) el.textContent = `${world.fpsGuard?.live ?? 0} FPS · ${TIER_NAMES[GFX.tier][0]}`;
   }, 1000);
+}
+// Tippen in die 3D-Szene (kein Wischen) schließt offene Fenster und Menüs – vor allem fürs Handy
+{
+  const cv = world.renderer.domElement;
+  let tap: { x: number; y: number; t: number } | null = null;
+  cv.addEventListener('pointerdown', (e) => (tap = { x: e.clientX, y: e.clientY, t: performance.now() }));
+  cv.addEventListener('pointerup', (e) => {
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 500) closeOverlays();
+    tap = null;
+  });
 }
 (window as any).__okey = { world, send, istaka, bgm, get state() { return st; }, get table() { return table; } };
 

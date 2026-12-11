@@ -49,6 +49,16 @@ interface MenuItem {
 }
 let openMenu: { el: HTMLElement; items: MenuItem[]; idx: number ; bg?: HTMLElement; title?: string } | null = null;
 
+/** Nach dem Schließen per Tipp daneben: den Klick, der gleich folgt, nicht an den Knopf darunter weitergeben */
+export function swallowNextClick() {
+  const stop = (e: Event) => {
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  document.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 450);
+}
+
 export function closeMenu() {
   openMenu?.el.remove();
   openMenu?.bg?.remove();
@@ -62,6 +72,9 @@ export function menuIsOpen(title?: string) {
 /** Nummeriertes Menü: Ziffern, Controller (Steuerkreuz + A) oder Tippen */
 export function popupMenu(title: string, items: MenuItem[]) {
   closeMenu();
+  closeWheel();
+  // offene Fenster (Shop, Einstellungen …) schließen: immer nur eins gleichzeitig
+  document.querySelectorAll('#ui > .modal').forEach((m) => m.remove());
   const el = h('div', { class: 'popmenu panel' }, h('div', { class: 'pm-title' }, title));
   const rows = items.map((it, i) =>
     h(
@@ -80,7 +93,12 @@ export function popupMenu(title: string, items: MenuItem[]) {
   );
   el.append(...rows, h('div', { class: 'pm-foot muted' }, de() ? '1–9 wählen · Esc schließen' : '1–9 seç · Esc kapat'));
   // Hintergrund: daneben tippen/klicken schließt das Menü
-  const bg = h('div', { class: 'pm-bg', onclick: () => closeMenu() });
+  const bg = h('div', { class: 'pm-bg' });
+  bg.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    closeMenu();
+    swallowNextClick();
+  });
   document.getElementById('ui')!.append(bg, el);
   openMenu = { el, bg, items, idx: 0, title };
   refreshMenu();
@@ -125,6 +143,7 @@ export function wheelIsOpen() {
 export function openWheel(items: WheelItem[]) {
   closeWheel();
   closeMenu();
+  document.querySelectorAll('#ui > .modal').forEach((m) => m.remove());
   const bg = h('div', { class: 'wheel-bg', onclick: (e: MouseEvent) => (e.target === bg || (e.target as HTMLElement).closest('.wheel-close')) && closeWheel() });
   const el = h('div', { class: 'wheel' });
   const ring = h('div', { class: 'wheel-ring' });
