@@ -698,6 +698,7 @@ export class Avatar3D {
 
   private legs: { hip: THREE.Group; knee: THREE.Group }[] = [];
   private standing = false;
+  private taklaBase: THREE.Vector3 | null = null;
   private walkPhase = 0;
   private walkSpeed = 0;
 
@@ -1394,11 +1395,12 @@ export class Avatar3D {
   }
 
   emote(key: string, inPlace = false) {
-    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6, ziplama: 5.57 };
+    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6, ziplama: 5.57, takla: 1.5 };
     // der Salto läuft ungestört zu Ende
-    if (this.anim?.key === 'ziplama' && this.anim.t < this.anim.dur) return;
+    if ((this.anim?.key === 'ziplama' || this.anim?.key === 'takla') && this.anim.t < this.anim.dur) return;
     this.anim = { key, t: 0, dur: durs[key] ?? 1.4 };
-    if (key === 'ziplama' && !inPlace) {
+    if (key === 'takla') this.root.rotation.order = 'YXZ';
+    if ((key === 'ziplama' || key === 'takla') && !inPlace) {
       // vom Stuhl aufstehen: einen Schritt hinter den Stuhl auf den Boden
       this.clipHome = { pos: this.root.position.clone() };
       const r = this.root.rotation.y;
@@ -1532,6 +1534,29 @@ export class Avatar3D {
           }
           break;
         }
+        case 'takla': {
+          // Rückwärtssalto: Sprung, Beine angezogen, einmal um die Hüfte gedreht
+          if (!this.taklaBase) this.taklaBase = this.root.position.clone();
+          const e = p * p * (3 - 2 * p);
+          const th = -Math.PI * 2 * Math.min(1, e * 1.05);
+          const jump = Math.sin(Math.PI * Math.min(1, p * 1.05)) * 0.55;
+          this.root.rotation.x = th;
+          const pv = 0.9;
+          const off = new THREE.Vector3(0, pv * (1 - Math.cos(th)), -pv * Math.sin(th)).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.root.rotation.y);
+          this.root.position.set(this.taklaBase.x + off.x, this.taklaBase.y + jump + off.y, this.taklaBase.z + off.z);
+          const tuck = Math.sin(Math.PI * Math.min(1, Math.max(0, (p - 0.12) / 0.76)));
+          this.legs.forEach((l) => {
+            l.hip.rotation.x = -1.5 * tuck - 0.1;
+            l.knee.rotation.x = 1.7 * tuck;
+          });
+          Object.assign(tR, p < 0.3 ? POSE_UP_R : REST);
+          Object.assign(tL, p < 0.3 ? POSE_UP_R : REST);
+          if (!a.fired && p >= 0.97) {
+            a.fired = true;
+            this.onSlam?.();
+          }
+          break;
+        }
         case 'tea': {
           const w = envelope(p, 0.28, 0.72);
           showGlass = true;
@@ -1590,6 +1615,15 @@ export class Avatar3D {
         }
       }
       if (a.t >= a.dur) {
+        if (a.key === 'takla') {
+          this.root.rotation.x = 0;
+          this.root.rotation.order = 'XYZ';
+          if (this.taklaBase) this.root.position.copy(this.taklaBase);
+          this.taklaBase = null;
+          if (!this.standing) this.poseLegs(0);
+          if (this.clipHome) this.root.position.copy(this.clipHome.pos);
+          this.clipHome = null;
+        }
         if (a.key === 'ziplama') {
           this.real?.clipStop();
           if (!this.standing) this.poseLegs(0);

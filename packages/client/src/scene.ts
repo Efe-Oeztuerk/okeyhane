@@ -1690,18 +1690,18 @@ export class World {
   emote(seat: number, key: string, ring = false) {
     const av = this.avatars[seat];
     // man steht gerade (läuft herum): Salto auf der stehenden Figur, nicht auf dem leeren Stuhl
-    if (key === 'ziplama' && seat === this.mySeat && this.seated === null && this.selfAvatar) {
+    if ((key === 'ziplama' || key === 'takla') && seat === this.mySeat && this.seated === null && this.selfAvatar) {
       this.selfAvatar.emote(key, true);
       this.setThird('emote');
-      this.emoteCamT = 5.9;
+      this.emoteCamT = key === 'takla' ? 2.2 : 5.9;
       return;
     }
     if (av && ring) av.ringNext = true;
     av?.emote(key);
     // eigener Salto: für die Dauer in die 3. Person wechseln
-    if (key === 'ziplama' && seat === this.mySeat) {
+    if ((key === 'ziplama' || key === 'takla') && seat === this.mySeat) {
       this.setThird('emote');
-      this.emoteCamT = 5.9;
+      this.emoteCamT = key === 'takla' ? 2.2 : 5.9;
     }
     if (key === 'tea') setTimeout(() => sfx.sip(), 800);
     if (key === 'nargile') setTimeout(() => sfx.smoke(), 1500);

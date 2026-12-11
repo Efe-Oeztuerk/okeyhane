@@ -1967,7 +1967,7 @@ function renderChat() {
   const emotes = h(
     'div',
     { class: 'emotegrid' },
-    ['slam', 'tea', 'nargile', 'headshake', 'rubhands', 'tespih', 'ziplama'].map((k) => h('button', { onclick: () => sendEmote(k) }, t('e_' + k))),
+    ['slam', 'tea', 'nargile', 'headshake', 'rubhands', 'tespih', 'ziplama', 'takla'].map((k) => h('button', { onclick: () => sendEmote(k) }, t('e_' + k))),
     ['wink', 'blink', 'wide'].map((k) => h('button', { onclick: () => send({ type: 'eye', key: k }) }, '👁 ' + t('eye_' + k).replace(/ \(\d\)/, ''))),
   );
   const chatPane = h('div', { class: 'cd-pane' }, h('div', { class: 'cd-main' }, log, quick), h('div', { class: 'cd-input' }, input, h('button', { class: 'primary', onclick: sendChat }, t('send'))));
@@ -2104,7 +2104,8 @@ const controlsApi: any = {
       e('📿', 'tespih'),
       e('🙅', 'headshake'),
       e('🤲', 'rubhands'),
-      e('🤸', 'ziplama'),
+      e('🕺', 'ziplama'),
+      e('🤸', 'takla'),
       y('😉', 'wink'),
       y('😵', 'blink'),
       y('😳', 'wide'),
