@@ -424,7 +424,7 @@ export class World {
     for (let i = 0; i < 2; i++) this.classic.cat.portraits.push(picFrame(D.portrait(i + 4), -w / 2 + 0.03, 2.1, 3.6 + i * 0.75, Math.PI / 2, 0.5, 0.66));
     // Kilims
     const k1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.1), new THREE.MeshStandardMaterial({ map: D.kilim(1), roughness: 1 }));
-    k1.position.set(-w / 2 + 0.02, 1.7, 2.2);
+    k1.position.set(-w / 2 + 0.02, 1.7, 2.55);
     k1.rotation.y = Math.PI / 2;
     this.scene.add(k1);
     const k2 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.4), new THREE.MeshStandardMaterial({ map: D.kilim(2), roughness: 1 }));

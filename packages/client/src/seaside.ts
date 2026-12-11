@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Shore3D } from './shore3d.ts';
 import { pbr, texBox, hipRoof, boxUV } from './pbr.ts';
+import { cypressGeo, cypressMat } from './foliage.ts';
 
 type Mode = 'day' | 'evening' | 'night';
 const std = (color: string, rough = 0.8) => new THREE.MeshStandardMaterial({ color, roughness: rough });
@@ -162,10 +163,15 @@ export class Seaside {
   constructor(private z1: number, cafeHalfW: number, facadeZ: number, low = false, readonly garden = false) {
     const G = this.group;
     // ---------- Boden hinter/neben dem Kahvehane + Promenade
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), std('#bfb5a2', 1));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.04, z1 - 60);
+    // gepflasterter Platz (statt kahler Fläche) – reicht weit über die Häuserreihe hinaus
+    const gGeo = new THREE.PlaneGeometry(700, 90).rotateX(-Math.PI / 2);
+    const ground = new THREE.Mesh(boxUV(gGeo, 2.6, new THREE.Vector3(0, 0, z1 - 45)), pbr('cobblestone_floor_01', { tint: '#b9ae9a' }));
+    ground.position.set(0, -0.04, z1 - 45);
     G.add(ground);
+    // dahinter: Wiese bis zum Hügel
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), std('#7d8f62', 1));
+    meadow.position.set(0, -0.08, z1 - 90 - 150);
+    G.add(meadow);
     const promZ0 = z1,
       promZ1 = z1 + 3.6;
     // Promenade aus Naturstein (Foto-Textur, Kacheln in Welt-Metern)
@@ -339,19 +345,52 @@ export class Seaside {
     const cols = ['#b4563f', '#efe2c8', '#b9c6c9', '#d9b07a'];
     const win = yaliWin();
     this.yaliWins.push(win);
-    if (!garden)
+    if (!garden) {
+      const hs = [7.5, 6.8, 8.2, 7.0, 9.0, 7.4, 8.0];
+      const hh = [6.4, 9.1, 6.8, 8.6, 6.4, 9.1, 7.2];
       [-1, 1].forEach((side) => {
         let x = side * (cafeHalfW + 2.2);
-        for (let i = 0; i < (low ? 1 : 2); i++) {
-          const w = 7.5 + i * 1.5,
-            h = 6.4 + ((i + (side > 0 ? 1 : 0)) % 2) * 2.7;
+        const n = low ? 3 : 7;
+        for (let i = 0; i < n; i++) {
+          const w = hs[(i + (side > 0 ? 3 : 0)) % hs.length],
+            h = hh[(i + (side > 0 ? 2 : 0)) % hh.length];
           const y = yali(w, h, 8, cols[(i + (side > 0 ? 2 : 0)) % 4], win);
           x += side * (w / 2);
-          y.position.set(x, 0, facadeZ - 4);
-          x += side * (w / 2 + 1.6);
+          y.position.set(x, 0, facadeZ - 4 - (i % 2) * 0.8);
+          x += side * (w / 2 + 1.2 + (i % 3) * 0.5);
           G.add(y);
         }
       });
+      // Zypressen und Pinien zwischen und hinter den Häusern, dazu ein bewaldeter Hügelkamm
+      const cyp = new THREE.InstancedMesh(cypressGeo(), cypressMat, low ? 24 : 70);
+      const m4 = new THREE.Matrix4(),
+        q = new THREE.Quaternion(),
+        sc = new THREE.Vector3(),
+        ps = new THREE.Vector3();
+      for (let i = 0; i < cyp.count; i++) {
+        const sd = i % 2 ? 1 : -1;
+        const ax = cafeHalfW + 6 + Math.random() * (low ? 40 : 90);
+        const sk = 4 + Math.random() * 4;
+        ps.set(sd * ax, 0, facadeZ - 9 - Math.random() * 14);
+        sc.set(sk * 0.32, sk, sk * 0.32);
+        m4.compose(ps, q, sc);
+        cyp.setMatrixAt(i, m4);
+      }
+      G.add(cyp);
+      const hillMat = std('#6f8560', 1);
+      for (const [hx, hz, rx, ry, rz] of [
+        [-95, facadeZ - 40, 70, 26, 40],
+        [95, facadeZ - 40, 70, 24, 40],
+        [0, facadeZ - 75, 160, 30, 34],
+        [-190, facadeZ - 20, 90, 34, 70],
+        [190, facadeZ - 20, 90, 32, 70],
+      ] as const) {
+        const hill = new THREE.Mesh(new THREE.SphereGeometry(1, low ? 14 : 28, low ? 8 : 14), hillMat);
+        hill.scale.set(rx, ry, rz);
+        hill.position.set(hx, -ry * 0.35, hz);
+        G.add(hill);
+      }
+    }
   }
 
   /** Istanbuler Stadtfähre: doppelendiger Rumpf, zwei Decks mit Fensterreihen, Schornstein */

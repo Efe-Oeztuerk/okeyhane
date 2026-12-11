@@ -801,7 +801,7 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
       }),
     }),
   );
-  buoy.position.set(-r.w / 2 + 0.08, 2.1, -1.4);
+  buoy.position.set(-r.w / 2 + 0.08, 2.1, -1.2);
   buoy.rotation.y = Math.PI / 2;
   group.add(buoy);
   const nazar = new THREE.Group();
@@ -823,7 +823,7 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
   group.add(nazar);
   // Aquarium an der Westwand (weißer Schrank, Messingkante)
   const aqu = buildAquarium(false, std({ color: '#f2efe6', roughness: 0.5 }), std({ color: '#c99a3e', metalness: 0.7, roughness: 0.3 }), [1.7, 0.8, 0.44]);
-  aqu.group.position.set(-r.w / 2 + 0.22 + 0.06, 0, 1.6);
+  aqu.group.position.set(-r.w / 2 + 0.22 + 0.06, 0, -3.0);
   aqu.group.rotation.y = Math.PI / 2;
   group.add(aqu.group);
   // weiße Emaille-Pendel (wie in Fischerlokalen)
