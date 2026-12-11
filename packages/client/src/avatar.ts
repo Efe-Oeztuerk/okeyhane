@@ -1434,6 +1434,12 @@ export class Avatar3D {
     this.name.visible = v;
   }
 
+  /** Punkt in der Körpermitte (Kamera folgt) */
+  focusPoint(out: THREE.Vector3) {
+    if (!this.real?.pelvisWorld(out)) this.root.localToWorld(out.set(0, 0.8, 0));
+    return out;
+  }
+
   /** Für Tests: Animation auf Fortschritt p setzen */
   pose(key: string, p: number) {
     this.emote(key);
@@ -1510,7 +1516,7 @@ export class Avatar3D {
           if (real?.canClip) {
             // eigene Bewegungsdatei auf der echten Figur (Aufstehen, Sprünge und Landung stecken in der Datei)
             // Datei noch nicht da: Zeit anhalten, statt in Sitzhaltung zu schweben
-            if (!real.clipAt('ziplama', a.t)) a.t = 0;
+            if (!real.clipAt('ziplama', a.t, this.standing ? 1 : -1)) a.t = 0;
           } else {
             // Comic-Figur und Berufsfiguren: Hüpfen auf den Füßen, Beine wechseln sich ab, Arme hoch
             const w = envelope(p, 0.06, 0.94);

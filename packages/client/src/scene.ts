@@ -3445,10 +3445,12 @@ export class World {
           // Salto: Figur steht hinter dem Stuhl, Kamera seitlich davor
           const spot = dir.clone().multiplyScalar(1.04 + 0.85).add(this.tableRoot.position);
           const side = new THREE.Vector3(-dir.z, 0, dir.x);
-          camPos = spot.clone().addScaledVector(dir, -1.7).addScaledVector(side, 2.6);
-          camPos.y = 1.5;
+          camPos = spot.clone().addScaledVector(dir, -1.9).addScaledVector(side, 3.0);
+          camPos.y = 1.6;
           look = spot.clone();
           look.y = 0.85;
+          const fp = this.avatars[this.seated]?.focusPoint(new THREE.Vector3());
+          if (fp) look = fp.clone().setY(Math.max(0.7, fp.y));
         } else if (this.third === 'back') {
           camPos = head.clone().add(dir.clone().multiplyScalar(1.5)).add(new THREE.Vector3(0, 0.55, 0));
           look = head.clone().add(dir.clone().multiplyScalar(-1.0)).add(new THREE.Vector3(0, -0.45, 0));
@@ -3495,15 +3497,22 @@ export class World {
       }
       if (this.third) {
         const head = new THREE.Vector3(this.walkPos.x, 1.55, this.walkPos.z);
-        if (this.third === 'emote') head.y = 0.95; // Salto: tiefer und weiter weg, damit man alles sieht
+        const focus = head.clone();
+        if (this.third === 'emote') {
+          // Salto: tiefer und weiter weg; die Kamera bleibt stehen und schaut der Figur nach
+          head.y = 0.95;
+          focus.set(head.x, 0.95, head.z);
+          const fp = this.selfAvatar?.focusPoint(new THREE.Vector3());
+          if (fp) focus.set(fp.x, Math.max(0.7, fp.y), fp.z);
+        }
         const camPos =
           this.third === 'emote'
-            ? head.clone().addScaledVector(fwd, 2.9).add(new THREE.Vector3(0, 0.5, 0))
+            ? head.clone().addScaledVector(fwd, 0.9).addScaledVector(right, 3.3).add(new THREE.Vector3(0, 0.7, 0))
             : this.third === 'back'
             ? head.clone().addScaledVector(fwd, -2.1).add(new THREE.Vector3(0, 0.45, 0))
             : head.clone().addScaledVector(fwd, 1.6).add(new THREE.Vector3(0, 0.05, 0));
         this.camera.position.lerp(camPos, 1 - Math.pow(0.0005, dt));
-        this.camera.lookAt(this.third === 'back' ? head.clone().addScaledVector(fwd, 1.5).add(new THREE.Vector3(0, -0.2, 0)) : head);
+        this.camera.lookAt(this.third === 'back' ? head.clone().addScaledVector(fwd, 1.5).add(new THREE.Vector3(0, -0.2, 0)) : this.third === 'emote' ? focus : head);
       } else {
         this.camera.position.lerp(this.walkPos, 0.3);
         this.camera.lookAt(this.camera.position.clone().add(look));

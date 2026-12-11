@@ -79,9 +79,12 @@ function loadExclusive(id: string) {
   return p;
 }
 /** Fertige Bewegungsdatei (Quaternius-Skelett) – ohne Vorwärtslauf, die Figur bleibt auf der Stelle */
+/** wie viel vom Weg der Bewegungsdatei gelaufen wird (1 = 3,5 m wie im Video) */
+const CLIP_TRAVEL = 1.4;
 const clipCache = new Map<string, Promise<THREE.AnimationClip | null>>();
-function loadClip(name: string) {
-  let p = clipCache.get(name);
+function loadClip(name: string, sign = 1) {
+  const ck = name + ':' + sign;
+  let p = clipCache.get(ck);
   if (!p) {
     p = loader
       .loadAsync(`/models/emotes/${name}.glb`)
@@ -90,16 +93,16 @@ function loadClip(name: string) {
         if (!clip) return null;
         for (const tr of clip.tracks) {
           if (tr.name === 'pelvis.position') {
-            // Becken-Position liegt im Wurzel-Raum (x seitwärts, y vorwärts, z hoch): Vorwärtslauf entfernen
+            // Becken-Position liegt im Wurzel-Raum (x seitwärts, y vorwärts, z hoch): Weg nach vorn bleibt, aber gekürzt (Platz im Raum)
             const v = tr.values;
             const y0 = v[1];
-            for (let i = 1; i < v.length; i += 3) v[i] = y0;
+            for (let i = 1; i < v.length; i += 3) v[i] = y0 + (v[i] - y0) * CLIP_TRAVEL * sign;
           }
         }
         return clip;
       })
       .catch(() => null);
-    clipCache.set(name, p);
+    clipCache.set(ck, p);
   }
   return p;
 }
@@ -114,7 +117,7 @@ interface Retarget {
   restPelvis: THREE.Vector3;
 }
 /** eine einzige Quelle für alle Figuren (spart Speicher; wird pro Bild nur kurz abgelesen) */
-let sharedSrc: Retarget | null = null;
+const sharedSrc = new Map<string, Retarget>();
 /** unsichtbare Quaternius-Figur, die nur die Bewegung abspielt (Quelle für die Übertragung) */
 function makeSource(src: THREE.Group, clip: THREE.AnimationClip): Retarget {
   const model = skClone(src);
@@ -214,19 +217,19 @@ export class RealBody {
   private kindQ = false;
   /** andere Skelette (Berufsfiguren): Bewegung wird vom Quaternius-Skelett übertragen */
   private kindV = false;
-  private rt: Retarget | null = null;
   private rtLoading = false;
   /** läuft gerade eine Bewegungsdatei? (dann übernimmt sync() nichts) */
   clipActive = false;
 
   /** Bewegungsdatei auf Zeit t (Sekunden) stellen; false solange sie noch lädt */
-  clipAt(name: string, t: number): boolean {
+  clipAt(name: string, t: number, sign = 1): boolean {
     if (!this.canClip || !this.model) return false;
-    if (this.kindV) return this.retargetAt(name, t);
-    if (this.clipName !== name) {
+    if (this.kindV) return this.retargetAt(name, t, sign);
+    const cname = name + ':' + sign;
+    if (this.clipName !== cname) {
       if (this.clipLoading) return false;
       this.clipLoading = true;
-      void loadClip(name).then((clip) => {
+      void loadClip(name, sign).then((clip) => {
         this.clipLoading = false;
         if (!clip || this.disposed || !this.model) return;
         this.mixer?.stopAllAction();
@@ -235,7 +238,7 @@ export class RealBody {
         act.setLoop(THREE.LoopOnce, 1);
         act.clampWhenFinished = true;
         act.play();
-        this.clipName = name;
+        this.clipName = cname;
       });
       return false;
     }
@@ -263,18 +266,19 @@ export class RealBody {
   }
 
   /** Bewegung vom Quaternius-Skelett auf diese Figur übertragen (Drehungen als Unterschied zur Ruhelage) */
-  private retargetAt(name: string, t: number): boolean {
-    if (!this.rt) {
+  private retargetAt(name: string, t: number, sign: number): boolean {
+    const sk = name + ':' + sign;
+    const S = sharedSrc.get(sk);
+    if (!S) {
       if (!this.rtLoading) {
         this.rtLoading = true;
-        void Promise.all([load('qmale'), loadClip(name)]).then(([src, clip]) => {
+        void Promise.all([load('qmale'), loadClip(name, sign)]).then(([src, clip]) => {
           this.rtLoading = false;
-          if (clip && !this.disposed) this.rt = sharedSrc ??= makeSource(src, clip);
+          if (clip && !this.disposed) sharedSrc.set(sk, makeSource(src, clip));
         });
       }
       return false;
     }
-    const S = this.rt;
     S.mixer.setTime(t);
     S.wrap.updateMatrixWorld(true);
     this.group.updateMatrixWorld(true);
@@ -326,6 +330,14 @@ export class RealBody {
 
   constructor(private spec: Avatar) {
     void this.build();
+  }
+
+  /** Becken in Weltkoordinaten (Kamera folgt dem Salto) */
+  pelvisWorld(out: THREE.Vector3): boolean {
+    const b = this.bones.pelvis;
+    if (!this.ready || !b) return false;
+    b.getWorldPosition(out);
+    return true;
   }
 
   /** Weltposition einer Hand (für Tablett usw.), null solange nicht geladen */
@@ -433,7 +445,7 @@ export class RealBody {
 
     this.model = model;
     this.kindQ = base.kind === 'q' && !npc;
-    if (this.kindQ) void loadClip('ziplama'); // schon vorladen, damit das Emote sofort startet
+    if (this.kindQ) void Promise.all([loadClip('ziplama', 1), loadClip('ziplama', -1)]); // schon vorladen, damit das Emote sofort startet
     model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.rest.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
     });
@@ -441,7 +453,8 @@ export class RealBody {
     if (this.kindV) {
       this.wrapRef = wrap;
       this.captureRest();
-      void loadClip('ziplama');
+      void loadClip('ziplama', 1);
+      void loadClip('ziplama', -1);
       void load('qmale');
     }
     if (base.kind === 'q') this.dressQ(model, base.fem);
