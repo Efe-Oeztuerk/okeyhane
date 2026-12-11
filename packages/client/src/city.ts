@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { mergeStatic } from './batching.ts';
 import { pbr, boxUV } from './pbr.ts';
+import { Crowd } from './people.ts';
+import { simitCart, teaCart, Pigeons } from './stalls.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -45,6 +47,8 @@ export class City {
   private streetOn = true;
   private houseMesh: THREE.InstancedMesh | null = null;
   private cars: Car[] = [];
+  private crowds: Crowd[] = [];
+  private pigeons2: Pigeons[] = [];
   private sunDisc: THREE.Mesh;
   private moonDisc: THREE.Mesh;
   private stars: THREE.Points;
@@ -93,6 +97,40 @@ export class City {
       s.position.set(-9 + i * 0.9, 0.001, (roadZ0 + roadZ1) / 2);
       G.add(s);
     }
+    // Passanten auf beiden Gehwegen (vorn schmal wegen Blumenkästen, hinten breiter)
+    for (const [cz, n, seed, lane] of [
+      [z1 + 1.15, low ? 4 : 8, 11, 0.7],
+      [z1 + 9.1, low ? 5 : 11, 23, 1.2],
+    ] as const) {
+      const c = new Crowd({ z: cz, x0: -34, x1: 34, n, seed, lane });
+      G.add(c.group);
+      this.crowds.push(c);
+    }
+    // Simit- und Teewagen auf dem hinteren Gehweg, Kundschaft davor; Tauben auf dem Pflaster
+    const sc = simitCart();
+    sc.position.set(-15, 0.1, z1 + 9.3);
+    sc.rotation.y = Math.PI;
+    const tc = teaCart();
+    tc.position.set(13, 0.1, z1 + 9.3);
+    tc.rotation.y = Math.PI + 0.1;
+    G.add(sc, tc);
+    const cust = new Crowd({
+      z: z1,
+      x0: 0,
+      x1: 0,
+      n: 4,
+      seed: 41,
+      spots: [
+        [-15.3, z1 + 8.4, 0.3],
+        [-13.8, z1 + 8.5, -0.5],
+        [12.6, z1 + 8.4, 0.2],
+        [14.1, z1 + 8.5, -0.3],
+      ],
+    });
+    G.add(cust.group);
+    const pg = new Pigeons(low ? 4 : 9, 4, z1 + 1.2, 20, 1.0, 0.1);
+    G.add(pg.group);
+    this.pigeons2.push(pg);
     // Boden ringsum (damit nichts „in der Luft“ hängt)
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), std('#8a8070', 1));
     ground.rotation.x = -Math.PI / 2;
@@ -455,6 +493,10 @@ export class City {
 
   private lightT = 0;
   update(dt: number) {
+    if (this.streetOn) {
+      for (const c of this.crowds) c.update(dt);
+      for (const p of this.pigeons2) p.update(dt);
+    }
     // Autos fahren, bremsen kurz am Zebrastreifen bei Rot
     const redForCars = Math.floor(this.lightT / 9) % 2 === 1;
     this.lightT += dt;
