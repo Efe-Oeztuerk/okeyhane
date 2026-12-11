@@ -169,7 +169,12 @@ export class Seaside {
     ground.position.set(0, -0.04, z1 - 45);
     G.add(ground);
     // dahinter: Wiese bis zum Hügel
-    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), std('#7d8f62', 1));
+    const grassTex = new THREE.TextureLoader().load('/tex/grass_diff.webp');
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.colorSpace = THREE.SRGBColorSpace;
+    grassTex.repeat.set(900 / 6, 300 / 6);
+    grassTex.anisotropy = 4;
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grassTex, color: '#c9d4b0', roughness: 1 }));
     meadow.position.set(0, -0.08, z1 - 90 - 150);
     G.add(meadow);
     const promZ0 = z1,

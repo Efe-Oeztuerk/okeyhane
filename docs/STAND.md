@@ -33,6 +33,7 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 - [x] Boğaz mit echtem 3D-Ufer (Hügel, Häuser, Zypressen, Moschee, Turm, Fensterlichter am Abend), Holz-Yalıs mit Erkern, Stadtdampfer und Kayıks
 - [x] Bahçe: traditionelles Konak (Yalı-Bauweise) statt moderner Villa, weiche Laubbäume und Zypressen
 - [x] Innen: Sedir mit Kilim-Kissen, İznik-Teller, Çaydanlık, Cezves an der Messingstange, Baklava, Simit-Ständer, Kupferlampen, Holztheke mit Kassetten
+- [x] Tag-Himmel mit Wolken (Foto-HDRI als Bild), Gras-Textur in Bahçe und hinter Boğaz
 - [x] Menüfenster: immer nur eins offen; Tippen daneben schließt (auch am Handy)
 - [x] Grafikerkennung: Radeon 780M/880M gilt als „hoch“, schwächere AMD-iGPUs als „mittel“
 

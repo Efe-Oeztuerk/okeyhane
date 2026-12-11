@@ -738,6 +738,16 @@ export class World {
   private flowers = new THREE.Group();
   private sun!: THREE.DirectionalLight;
   private skyDome!: THREE.Mesh;
+  private skyDayTex: THREE.Texture | null = null;
+  /** Tag: Foto-Himmel mit Wolken (Poly Haven, CC0); Abend und Nacht: gemalter Verlauf */
+  private skyMap(mode: string) {
+    if (mode !== 'day') return D.sky(mode as any);
+    if (!this.skyDayTex) {
+      this.skyDayTex = new THREE.TextureLoader().load('/tex/sky_day.webp');
+      this.skyDayTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    return this.skyDayTex;
+  }
   private houses: THREE.Mesh[] = [];
   private gardenLamps: THREE.PointLight[] = [];
   private cat: THREE.Group | null = null;
@@ -887,7 +897,7 @@ export class World {
     this.scene.add(mosque);
     this.farStreet.push(mosque);
     // Himmel
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.MeshBasicMaterial({ map: D.sky('day'), side: THREE.BackSide, fog: false }));
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.MeshBasicMaterial({ map: this.skyMap('day'), side: THREE.BackSide, fog: false }));
     this.scene.add(this.skyDome);
     this.sun = new THREE.DirectionalLight('#fff2d8', 0.8);
     this.sun.position.set(8, 14, 20);
@@ -1439,7 +1449,7 @@ export class World {
     (this.windowMesh.material as THREE.MeshBasicMaterial).map = D.cityWindow(mode as any);
     (this.windowMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
     const skyM = this.skyDome.material as THREE.MeshBasicMaterial;
-    skyM.map = D.sky(mode as any);
+    skyM.map = this.skyMap(mode as any);
     skyM.needsUpdate = true;
     for (const hm of this.houses) {
       const m = hm.material as THREE.MeshStandardMaterial;

@@ -103,6 +103,7 @@ export const CREDITS = [
   { what: 'Soda Cans – 500ml (CC BY-NC)', author: 'Mark Peters', url: 'https://sketchfab.com/3d-models/soda-cans-500ml-free-download-84452c6420a44ea4be84c49fc6b2df6c' },
   { what: 'Çay-Untertasse (Textur aus „Tea“, 3dexport)', author: '3dexport', url: 'https://3dexport.com' },
   { what: 'Boğaz-Ufer, Yalıs, Konak, Bäume, Fähre und türkische Einrichtung (prozedural, eigene Arbeit; nutzt Mint-Haus und Poly-Haven-Texturen von oben)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
+  { what: 'Tageshimmel „Kloofendal 48d Partly Cloudy (Pure Sky)“ (HDRI, CC0) und Gras-Textur „Grass001“ (CC0)', author: 'Poly Haven / ambientCG (Quelle bitte prüfen)', url: 'https://polyhaven.com' },
   { what: 'Salto-Emote „Takla at“ (Animation zenci_ziplama, Quaternius-Skelett)', author: 'KinemIQ – Free Game Animations', url: 'https://github.com/Kinemiq/free-game-animations' },
   { what: 'Welten Bahçe, Boğaz, VIP-Salon, Eski, Gece, Modern (prozedural, eigene Arbeit)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Vocations and Uniforms (Gäste & Berufsfiguren, CC BY-SA – angepasst)', author: 'itch.io-Asset „Vocations and Uniforms“', url: 'https://itch.io' },
