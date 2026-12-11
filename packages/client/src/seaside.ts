@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Shore3D } from './shore3d.ts';
 import { pbr, texBox, hipRoof, boxUV } from './pbr.ts';
+import { GFX } from './graphics.ts';
 import { Crowd } from './people.ts';
 import { simitCart, teaCart, fishingRod, Pigeons } from './stalls.ts';
 import { cypressGeo, cypressMat } from './foliage.ts';
@@ -173,12 +174,17 @@ export class Seaside {
     ground.position.set(0, -0.04, z1 - 45);
     G.add(ground);
     // dahinter: Wiese bis zum Hügel
-    const grassTex = new THREE.TextureLoader().load('/tex/grass_diff.webp');
-    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-    grassTex.colorSpace = THREE.SRGBColorSpace;
-    grassTex.repeat.set(900 / 6, 300 / 6);
-    grassTex.anisotropy = 4;
-    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grassTex, color: '#c9d4b0', roughness: 1 }));
+    const meadowMat = new THREE.MeshStandardMaterial({ color: '#8fa874', roughness: 1 });
+    if (GFX.ultra) {
+      const grassTex = new THREE.TextureLoader().load('/tex/grass_diff.webp');
+      grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+      grassTex.colorSpace = THREE.SRGBColorSpace;
+      grassTex.repeat.set(900 / 6, 300 / 6);
+      grassTex.anisotropy = 4;
+      meadowMat.map = grassTex;
+      meadowMat.color.set('#c9d4b0');
+    }
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), meadowMat);
     meadow.position.set(0, -0.08, z1 - 90 - 150);
     G.add(meadow);
     const promZ0 = z1,
@@ -336,43 +342,45 @@ export class Seaside {
       G.add(b);
       this.boats.push(b);
     }
-    // ---------- Spaziergänger auf der Promenade
-    this.crowd = new Crowd({ z: z1 + 1.3, x0: -26, x1: 26, n: low ? 5 : 12, seed: 31, lane: 0.9 });
-    G.add(this.crowd.group);
-    // Angler am Geländer (mit Rute), Simit- und Teewagen mit Kundschaft, Tauben auf dem Pflaster
-    const fishX = low ? [-10.5, 8.5] : [-10.5, -1, 8.5, 17];
-    const fishers = new Crowd({ z: railZ, x0: 0, x1: 0, n: fishX.length, seed: 5, spots: fishX.map((x) => [x, railZ - 0.3, 0] as [number, number, number]) });
-    G.add(fishers.group);
-    for (const x of fishX) {
-      const rod = fishingRod();
-      rod.position.set(x + 0.2, 0, railZ - 0.3);
-      G.add(rod);
+    if (GFX.ultra) {
+      // ---------- Spaziergänger auf der Promenade
+      this.crowd = new Crowd({ z: z1 + 1.3, x0: -26, x1: 26, n: low ? 5 : 12, seed: 31, lane: 0.9 });
+      G.add(this.crowd.group);
+      // Angler am Geländer (mit Rute), Simit- und Teewagen mit Kundschaft, Tauben auf dem Pflaster
+      const fishX = low ? [-10.5, 8.5] : [-10.5, -1, 8.5, 17];
+      const fishers = new Crowd({ z: railZ, x0: 0, x1: 0, n: fishX.length, seed: 5, spots: fishX.map((x) => [x, railZ - 0.3, 0] as [number, number, number]) });
+      G.add(fishers.group);
+      for (const x of fishX) {
+        const rod = fishingRod();
+        rod.position.set(x + 0.2, 0, railZ - 0.3);
+        G.add(rod);
+      }
+      const sc = simitCart();
+      sc.position.set(-18.5, 0, z1 + 1.4);
+      sc.rotation.y = 0.2;
+      const tc = teaCart();
+      tc.position.set(19.5, 0, z1 + 1.4);
+      tc.rotation.y = -0.2;
+      G.add(sc, tc);
+      const buyers = new Crowd({
+        z: z1,
+        x0: 0,
+        x1: 0,
+        n: 5,
+        seed: 17,
+        spots: [
+          [-17.3, z1 + 2.5, Math.PI + 0.3],
+          [-19.6, z1 + 2.6, Math.PI - 0.4],
+          [20.6, z1 + 2.5, Math.PI - 0.2],
+          [18.4, z1 + 2.6, Math.PI + 0.5],
+          [19.2, z1 + 3.0, Math.PI],
+        ],
+      });
+      G.add(buyers.group);
+      const pig = new Pigeons(low ? 5 : 11, -5, z1 + 1.6, 22, 1.6, 0.02);
+      G.add(pig.group);
+      this.extra.push(pig);
     }
-    const sc = simitCart();
-    sc.position.set(-18.5, 0, z1 + 1.4);
-    sc.rotation.y = 0.2;
-    const tc = teaCart();
-    tc.position.set(19.5, 0, z1 + 1.4);
-    tc.rotation.y = -0.2;
-    G.add(sc, tc);
-    const buyers = new Crowd({
-      z: z1,
-      x0: 0,
-      x1: 0,
-      n: 5,
-      seed: 17,
-      spots: [
-        [-17.3, z1 + 2.5, Math.PI + 0.3],
-        [-19.6, z1 + 2.6, Math.PI - 0.4],
-        [20.6, z1 + 2.5, Math.PI - 0.2],
-        [18.4, z1 + 2.6, Math.PI + 0.5],
-        [19.2, z1 + 3.0, Math.PI],
-      ],
-    });
-    G.add(buyers.group);
-    const pig = new Pigeons(low ? 5 : 11, -5, z1 + 1.6, 22, 1.6, 0.02);
-    G.add(pig.group);
-    this.extra.push(pig);
     // ---------- Möwen
     const gullMat = new THREE.MeshBasicMaterial({ color: '#f6f6f2', side: THREE.DoubleSide });
     for (let i = 0; i < (low ? 3 : 6); i++) {

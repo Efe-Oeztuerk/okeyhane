@@ -741,7 +741,7 @@ export class World {
   private skyDayTex: THREE.Texture | null = null;
   /** Tag: Foto-Himmel mit Wolken (Poly Haven, CC0); Abend und Nacht: gemalter Verlauf */
   private skyMap(mode: string) {
-    if (mode !== 'day') return D.sky(mode as any);
+    if (mode !== 'day' || !GFX.ultra) return D.sky(mode as any);
     if (!this.skyDayTex) {
       this.skyDayTex = new THREE.TextureLoader().load('/tex/sky_day.webp');
       this.skyDayTex.colorSpace = THREE.SRGBColorSpace;

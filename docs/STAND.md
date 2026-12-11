@@ -95,3 +95,7 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 
 ## Vorschläge ohne Entscheidung
 Dampf über Getränken, Wetter, Ayran/Demli/Açık çay, Account löschen (DSGVO), räumlicher Sprachchat, Blockieren/Melden, mehr Sitz-Animationen.
+
+## Regel: neue Grafik nur in Ultra
+Alles, was die Welt hübscher, aber teurer macht (Foto-Himmel, Foto-Gras, Passanten, Angler, Händlerwagen, Tauben), läuft nur mit `GFX.ultra`.
+Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen, keine Figuren). Neue Grafik-Ideen bitte genauso hinter `GFX.ultra` setzen.

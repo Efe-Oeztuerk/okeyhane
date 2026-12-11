@@ -158,12 +158,32 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   const P = GFX.particles;
   const obstacles: { x: number; z: number; r: number }[] = [];
 
-  // ---------------- Rasen (groß) + Steinplatten-Wege
-  const grass = new THREE.TextureLoader().load('/tex/grass_diff.webp');
-  grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
-  grass.colorSpace = THREE.SRGBColorSpace;
-  grass.repeat.set(60 / 3, 50 / 3);
-  grass.anisotropy = 4;
+  // ---------------- Rasen (groß) + Steinplatten-Wege (Foto-Gras nur in Ultra)
+  let grass: THREE.Texture;
+  if (GFX.ultra) {
+    grass = new THREE.TextureLoader().load('/tex/grass_diff.webp');
+    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
+    grass.colorSpace = THREE.SRGBColorSpace;
+    grass.repeat.set(60 / 3, 50 / 3);
+    grass.anisotropy = 4;
+  } else grass = tex(
+    256,
+    256,
+    (g) => {
+      g.fillStyle = '#5c8a38';
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 9000; i++) {
+        const x = Math.random() * 256,
+          y = Math.random() * 256;
+        g.strokeStyle = `hsla(${85 + Math.random() * 28},${38 + Math.random() * 25}%,${24 + Math.random() * 22}%,0.6)`;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (Math.random() - 0.5) * 2, y - 2 - Math.random() * 3);
+        g.stroke();
+      }
+    },
+    [26, 22],
+  );
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(60, 50), std({ map: grass, roughness: 1 }));
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, 0.002, z1 - 25);
