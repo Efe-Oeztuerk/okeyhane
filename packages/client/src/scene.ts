@@ -738,15 +738,16 @@ export class World {
   private flowers = new THREE.Group();
   private sun!: THREE.DirectionalLight;
   private skyDome!: THREE.Mesh;
-  private skyDayTex: THREE.Texture | null = null;
-  /** Tag: Foto-Himmel mit Wolken (Poly Haven, CC0); Abend und Nacht: gemalter Verlauf */
+  private skyPhoto: Record<string, THREE.Texture> = {};
+  /** Foto-Himmel nur in Ultra: Tag mit Wolken, Nacht mit Sternen (Poly Haven, CC0); sonst gemalter Verlauf */
   private skyMap(mode: string) {
-    if (mode !== 'day' || !GFX.ultra) return D.sky(mode as any);
-    if (!this.skyDayTex) {
-      this.skyDayTex = new THREE.TextureLoader().load('/tex/sky_day.webp');
-      this.skyDayTex.colorSpace = THREE.SRGBColorSpace;
+    if ((mode !== 'day' && mode !== 'night') || !GFX.ultra) return D.sky(mode as any);
+    if (!this.skyPhoto[mode]) {
+      const t = new THREE.TextureLoader().load(mode === 'day' ? '/tex/sky_day.webp' : '/tex/sky_night.webp');
+      t.colorSpace = THREE.SRGBColorSpace;
+      this.skyPhoto[mode] = t;
     }
-    return this.skyDayTex;
+    return this.skyPhoto[mode];
   }
   private houses: THREE.Mesh[] = [];
   private gardenLamps: THREE.PointLight[] = [];

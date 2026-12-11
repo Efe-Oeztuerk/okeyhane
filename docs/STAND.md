@@ -104,3 +104,4 @@ Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen
 - `style.css` (Ende der Datei): einheitliches Theme für Hauptmenü, Fenster, Knöpfe, Eingaben; Handy-Regeln dort (`body.phone`, Seitenleiste ohne Abschneiden, Startseite ohne Scrollen).
 - M-Taste / 📺: zweites Drücken schließt das TV-Fenster wieder (`openMedia`, `data-media`).
 - Welt-Vorschaubilder `public/worlds/*.webp` neu aus dem aktuellen Look (Ultra) erzeugt, 480×270.
+- Nachthimmel mit Sternen (`public/tex/sky_night.webp`, Poly Haven Blue Lagoon Night, CC0) nur in Ultra.
