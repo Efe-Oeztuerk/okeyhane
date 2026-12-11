@@ -104,6 +104,45 @@ function loadClip(name: string) {
   return p;
 }
 
+
+const RT_KEYS = ['pelvis', 'spine', 'neck', 'head', 'upL', 'foreL', 'handL', 'upR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+interface Retarget {
+  wrap: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  bones: Record<string, THREE.Bone>;
+  restQ: Record<string, THREE.Quaternion>;
+  restPelvis: THREE.Vector3;
+}
+/** eine einzige Quelle für alle Figuren (spart Speicher; wird pro Bild nur kurz abgelesen) */
+let sharedSrc: Retarget | null = null;
+/** unsichtbare Quaternius-Figur, die nur die Bewegung abspielt (Quelle für die Übertragung) */
+function makeSource(src: THREE.Group, clip: THREE.AnimationClip): Retarget {
+  const model = skClone(src);
+  const wrap = new THREE.Group();
+  wrap.add(model);
+  wrap.updateMatrixWorld(true);
+  const bones: Record<string, THREE.Bone> = {};
+  model.traverse((o) => {
+    const b = o as THREE.Bone;
+    if (!b.isBone) return;
+    const n1 = norm(b.name);
+    const n2 = norm(b.name.replace(/_\d+$/, ''));
+    for (const [k, list] of Object.entries(NAMES)) if (!bones[k] && (list.includes(n1) || list.includes(n2))) bones[k] = b;
+  });
+  const wp = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+  if (bones.toeL && bones.footL && wp(bones.toeL).z < wp(bones.footL).z) wrap.rotation.y = Math.PI;
+  wrap.updateMatrixWorld(true);
+  const restQ: Record<string, THREE.Quaternion> = {};
+  for (const k of RT_KEYS) if (bones[k]) restQ[k] = bones[k].getWorldQuaternion(new THREE.Quaternion());
+  const restPelvis = new THREE.Vector3().setFromMatrixPosition(bones.pelvis.matrixWorld);
+  const mixer = new THREE.AnimationMixer(model);
+  const act = mixer.clipAction(clip);
+  act.setLoop(THREE.LoopOnce, 1);
+  act.clampWhenFinished = true;
+  act.play();
+  return { wrap, mixer, bones, restQ, restPelvis };
+}
+
 const smoothCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const texCache = new Map<string, THREE.Texture>();
 function tex(url: string) {
@@ -170,15 +209,20 @@ export class RealBody {
   private clipLoading = false;
   /** nur die Quaternius-Figuren haben genau das Skelett der Bewegungsdateien */
   get canClip() {
-    return this.ready && this.kindQ;
+    return this.ready && (this.kindQ || this.kindV);
   }
   private kindQ = false;
+  /** andere Skelette (Berufsfiguren): Bewegung wird vom Quaternius-Skelett übertragen */
+  private kindV = false;
+  private rt: Retarget | null = null;
+  private rtLoading = false;
   /** läuft gerade eine Bewegungsdatei? (dann übernimmt sync() nichts) */
   clipActive = false;
 
   /** Bewegungsdatei auf Zeit t (Sekunden) stellen; false solange sie noch lädt */
   clipAt(name: string, t: number): boolean {
     if (!this.canClip || !this.model) return false;
+    if (this.kindV) return this.retargetAt(name, t);
     if (this.clipName !== name) {
       if (this.clipLoading) return false;
       this.clipLoading = true;
@@ -198,6 +242,72 @@ export class RealBody {
     this.clipActive = true;
     this.mixer!.setTime(t);
     this.model.updateMatrixWorld(true);
+    return true;
+  }
+
+  private wrapRef: THREE.Object3D | null = null;
+  private restCanon: Record<string, THREE.Quaternion> = {};
+  private restPelvisCanon = new THREE.Vector3();
+  /** Ruhelage der Knochen im Avatar-Raum (Blick nach +Z, oben +Y) festhalten */
+  private captureRest() {
+    this.group.updateMatrixWorld(true);
+    const gi = new THREE.Matrix4().copy(this.group.matrixWorld).invert();
+    const m = new THREE.Matrix4();
+    for (const k of RT_KEYS) {
+      const b = this.bones[k];
+      if (!b) continue;
+      m.multiplyMatrices(gi, b.matrixWorld);
+      this.restCanon[k] = new THREE.Quaternion().setFromRotationMatrix(m.clone().extractRotation(m));
+      if (k === 'pelvis') this.restPelvisCanon.setFromMatrixPosition(m);
+    }
+  }
+
+  /** Bewegung vom Quaternius-Skelett auf diese Figur übertragen (Drehungen als Unterschied zur Ruhelage) */
+  private retargetAt(name: string, t: number): boolean {
+    if (!this.rt) {
+      if (!this.rtLoading) {
+        this.rtLoading = true;
+        void Promise.all([load('qmale'), loadClip(name)]).then(([src, clip]) => {
+          this.rtLoading = false;
+          if (clip && !this.disposed) this.rt = sharedSrc ??= makeSource(src, clip);
+        });
+      }
+      return false;
+    }
+    const S = this.rt;
+    S.mixer.setTime(t);
+    S.wrap.updateMatrixWorld(true);
+    this.group.updateMatrixWorld(true);
+    this.clipActive = true;
+    const Qg = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const tmp = new THREE.Quaternion();
+    for (const k of RT_KEYS) {
+      const tb = this.bones[k];
+      const sb = S.bones[k];
+      if (!tb || !sb || !this.restCanon[k] || !S.restQ[k]) continue;
+      // Unterschied zur Ruhelage im Avatar-Raum
+      const cur = sb.getWorldQuaternion(new THREE.Quaternion());
+      const delta = cur.multiply(S.restQ[k].clone().invert());
+      const want = delta.multiply(this.restCanon[k]); // Ziel im Avatar-Raum
+      const worldWant = tmp.copy(Qg).multiply(want);
+      const parentQ = tb.parent!.getWorldQuaternion(new THREE.Quaternion());
+      tb.quaternion.copy(parentQ.invert().multiply(worldWant));
+      tb.updateMatrixWorld(true);
+    }
+    // Becken: Höhe und Seitwärtsbewegung (mit Körpergröße skaliert)
+    const pb = this.bones.pelvis;
+    if (pb && pb.parent && this.wrapRef) {
+      const ps = new THREE.Vector3().setFromMatrixPosition(S.bones.pelvis!.matrixWorld);
+      const dp = ps.sub(S.restPelvis).multiplyScalar(this.restPelvisCanon.y / Math.max(0.2, S.restPelvis.y));
+      const restLocal = this.rest.find((r) => r.b === pb)?.p;
+      if (restLocal) {
+        const pq = pb.parent.getWorldQuaternion(new THREE.Quaternion());
+        const inGroup = new THREE.Quaternion().copy(Qg).invert().multiply(pq).invert(); // Gruppe → Elternraum
+        dp.applyQuaternion(inGroup).divideScalar(Math.max(1e-3, this.wrapRef.scale.y));
+        pb.position.copy(restLocal).add(dp);
+      }
+    }
+    this.model!.updateMatrixWorld(true);
     return true;
   }
   /** zurück zur normalen (vom Cartoon-Avatar gesteuerten) Haltung */
@@ -327,6 +437,13 @@ export class RealBody {
     model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.rest.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
     });
+    this.kindV = base.kind === 'v' && !npc && !!(B.pelvis && B.spine && B.head && B.upL && B.upR && B.foreL && B.foreR && B.thighL && B.thighR && B.shinL && B.shinR);
+    if (this.kindV) {
+      this.wrapRef = wrap;
+      this.captureRest();
+      void loadClip('ziplama');
+      void load('qmale');
+    }
     if (base.kind === 'q') this.dressQ(model, base.fem);
     this.group.add(wrap);
     if (!npc) void this.addExtras(wrap, base.fem);
