@@ -99,3 +99,8 @@ Dampf über Getränken, Wetter, Ayran/Demli/Açık çay, Account löschen (DSGVO
 ## Regel: neue Grafik nur in Ultra
 Alles, was die Welt hübscher, aber teurer macht (Foto-Himmel, Foto-Gras, Passanten, Angler, Händlerwagen, Tauben), läuft nur mit `GFX.ultra`.
 Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen, keine Figuren). Neue Grafik-Ideen bitte genauso hinter `GFX.ultra` setzen.
+
+## Menü-Design (Osmanisch) und Vorschaubilder
+- `style.css` (Ende der Datei): einheitliches Theme für Hauptmenü, Fenster, Knöpfe, Eingaben; Handy-Regeln dort (`body.phone`, Seitenleiste ohne Abschneiden, Startseite ohne Scrollen).
+- M-Taste / 📺: zweites Drücken schließt das TV-Fenster wieder (`openMedia`, `data-media`).
+- Welt-Vorschaubilder `public/worlds/*.webp` neu aus dem aktuellen Look (Ultra) erzeugt, 480×270.

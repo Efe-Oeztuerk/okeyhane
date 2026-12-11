@@ -3698,6 +3698,9 @@ function renderSheet() {
 // ------------------------------------------------------------------ TV / Musik
 
 function openMedia() {
+  // nochmal M (oder 📺) drücken = TV-Fenster wieder zu
+  const open = ui.querySelector(':scope > .modal[data-media]');
+  if (open) return open.remove();
   const isOwner = table!.ownerId === myId;
   const tvInput = h('input', { placeholder: t('linkPlaceholder'), style: { flex: '1' } });
   const musicInput = h('input', { placeholder: t('linkPlaceholder') + ' / ' + t('streamPlaceholder'), style: { flex: '1' } });
@@ -3728,7 +3731,7 @@ function openMedia() {
       { onchange: (e: Event) => ((settings[key] = (e.target as HTMLSelectElement).value as any), saveSettings(), applyMedia()) },
       opts.map(([v, l]) => h('option', { value: v, selected: settings[key] === v }, l)),
     );
-  modal(
+  const mm = modal(
     h('h2', {}, '📺 ' + t('tv')),
     h('label', { class: 'row' }, t('tv') + ':', modeSel('tvMode', [['table', t('forAll')], ['own', getLang() === 'de' ? 'Eigenes Programm (nur du)' : 'Kendi yayının (sadece sen)'], ['off', t('off')]])),
     isOwner ? h('div', { class: 'col', style: { margin: '8px 0 16px' } }, h('div', { class: 'row', style: { flexWrap: 'nowrap' } }, tvInput, h('button', { class: 'primary small', onclick: () => loadSrc('tv', tvInput.value) }, t('load'))), controls('tv')) : you.seat !== null ? h('div', { class: 'muted', style: { marginBottom: '14px' } }, t('onlyOwner')) : null,
@@ -3766,6 +3769,7 @@ function openMedia() {
       ),
     ),
   );
+  mm.dataset.media = '1';
 }
 
 function ownTvBlock() {

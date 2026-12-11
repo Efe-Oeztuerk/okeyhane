@@ -974,3 +974,105 @@ body.phone .ed-tab { padding: 6px 10px; font-size: 16px; }
 body.phone .ed-views { top: 6px; }
 body.phone .ed-view { padding: 4px 8px; font-size: 11px; }
 body.phone .ed-hint { display: none; }
+
+/* ===================================================================== Osmanisches Design – einheitlich für Menü, Fenster, Knöpfe
+   Grundsätze: ruhig und lesbar, Gold + dunkles Holz + İznik-Türkis als Akzent, große Tippflächen am Handy. */
+:root {
+  --tr-line: rgba(227, 176, 75, 0.3);
+  --tr-line2: rgba(227, 176, 75, 0.16);
+  --tr-turq: #3fa7a0;
+  --panel: rgba(24, 14, 8, 0.95);
+  --tr-glass: linear-gradient(180deg, rgba(40, 24, 14, 0.97), rgba(22, 13, 8, 0.98));
+}
+/* Knöpfe: dunkles Glas mit Goldlinie; Klassen (.mm-*, .tbtn …) behalten ihr eigenes Aussehen */
+button { border-radius: 12px; font-weight: 600; background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 1px rgba(227, 176, 75, 0.3); color: var(--cream); transition: background 0.18s, transform 0.12s, box-shadow 0.18s; }
+button.primary { background: linear-gradient(180deg, #f7d77e 0%, #e3b04b 50%, #b88226 100%); color: #2a170b; box-shadow: 0 3px 10px rgba(227, 176, 75, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+button.danger { background: linear-gradient(180deg, #b8423a, #7d1f1f); box-shadow: inset 0 0 0 1px rgba(255, 170, 150, 0.3); }
+button.ghost { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.modal button:hover:not(:disabled) { background: linear-gradient(180deg, rgba(227, 176, 75, 0.26), rgba(227, 176, 75, 0.1)); filter: none; }
+.modal button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ffe49a 0%, #efbc55 50%, #c18d2c 100%); }
+.modal button:active:not(:disabled) { transform: translateY(1px); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--tr-turq); outline-offset: 2px; }
+/* Eingabefelder */
+input, select, textarea { background: rgba(255, 255, 255, 0.07); color: var(--cream); border: 1px solid var(--tr-line); border-radius: 12px; padding: 10px 12px; transition: border-color 0.15s, box-shadow 0.15s; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(227, 176, 75, 0.2); }
+input::placeholder, textarea::placeholder { color: rgba(246, 234, 208, 0.42); }
+select option { background: #2a170b; color: var(--cream); }
+input[type='range'] { accent-color: var(--gold); background: none; border: 0; box-shadow: none; padding: 0; }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--gold); width: 18px; height: 18px; }
+input[type='color'] { border-radius: 10px; }
+/* Tafeln: Doppelrahmen */
+.panel { background: var(--tr-glass); border: 1px solid var(--tr-line); border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 4px rgba(18, 10, 6, 0.9), inset 0 0 0 5px var(--tr-line2); }
+.modal { background: radial-gradient(ellipse at 50% 40%, rgba(45, 24, 12, 0.55), rgba(5, 3, 2, 0.82)); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.modal > .panel { position: relative; padding: 30px 22px 18px; animation: trIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes trIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+/* Zierlinie oben (Perlenreihe) und Eckwinkel */
+.modal > .panel::before { content: ''; position: absolute; left: 22px; right: 22px; top: 11px; height: 7px; pointer-events: none; opacity: 0.85;
+  background: radial-gradient(circle at 50% 50%, var(--gold) 0 2px, transparent 2.6px) center / 14px 7px repeat-x, linear-gradient(90deg, transparent, var(--tr-line), transparent) 50% 50% / 100% 1px no-repeat; }
+.modal > .panel::after { content: ''; position: absolute; inset: 8px; border-radius: 12px; pointer-events: none;
+  --c: rgba(227, 176, 75, 0.55);
+  background:
+    linear-gradient(var(--c), var(--c)) left top / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) left top / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) right top / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) left bottom / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) right bottom / 2px 14px no-repeat; }
+.modal h2, .modal h3 { font-family: Cinzel, Georgia, serif; letter-spacing: 1.2px; color: #f3d9a4; }
+.modal h2 { font-size: 20px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--tr-line2); }
+.modal h3 { font-size: 16px; }
+.modal label { font-size: 14px; }
+/* OK-Knopf unten: golden und deutlich */
+.modal .panel > .row:last-child { margin-top: 16px !important; }
+.modal .panel > .row:last-child > button:only-child { min-width: 108px; background: linear-gradient(180deg, #f7d77e 0%, #e3b04b 50%, #b88226 100%); color: #2a170b; box-shadow: 0 3px 10px rgba(227, 176, 75, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+/* Karten in Listen (Freunde, Lobby, Konto, Shop) */
+.fl-row, .lb-row, .acct, .shop-item { background: rgba(255, 255, 255, 0.045); box-shadow: inset 0 0 0 1px var(--tr-line2); border-radius: 14px; }
+.shop-item.on, .lb-row.friend { box-shadow: inset 0 0 0 1px var(--gold); background: rgba(227, 176, 75, 0.1); }
+.fl-head, .set-sec { font-family: Cinzel, Georgia, serif; letter-spacing: 1.4px; color: var(--gold); text-transform: uppercase; font-size: 12px; }
+.set-tab, .cd-tab, .chip { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--tr-line2); border-radius: 30px; }
+.set-tab.on, .cd-tab.on, .chip.on { background: linear-gradient(180deg, #f7d77e, #e3b04b 55%, #b88226); color: #2a170b; box-shadow: none; }
+.auth-err { color: #ff9b8a; }
+.toast { background: linear-gradient(180deg, #a52b2b, #741818); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 190, 170, 0.35); border-radius: 14px; }
+/* Spiel-Anzeigen im gleichen Ton */
+.score, .turn, .okeyinfo, .hint, .radiochip, .focusbadge { border: 1px solid var(--tr-line); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
+.turn.me { border-color: var(--gold); }
+.popmenu .pm-item { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--tr-line2); border-radius: 12px; }
+.popmenu .pm-item.hl { background: rgba(227, 176, 75, 0.3); }
+.popmenu .pm-title { font-family: Cinzel, Georgia, serif; letter-spacing: 1.4px; }
+/* Hauptmenü: Karten mit Goldkante, Türkis als zweiter Akzent */
+.mm-content { border-color: var(--tr-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 0 0 4px rgba(18, 10, 6, 0.8), inset 0 0 0 5px var(--tr-line2); }
+.mm-h { display: flex; align-items: center; gap: 12px; }
+.mm-h::after { content: ''; flex: 1; height: 7px; opacity: 0.8; background: radial-gradient(circle at 50% 50%, var(--gold) 0 2px, transparent 2.6px) center / 14px 7px repeat-x; }
+.mm-nav.on .mm-ic { border-color: var(--gold); background: rgba(227, 176, 75, 0.16); }
+.mm-nav.on .mm-lbl b { color: var(--gold); }
+.mm-world.on, .mm-game.on { box-shadow: inset 0 0 0 2px var(--gold), 0 0 22px rgba(227, 176, 75, 0.2); }
+.mm-trow, .mm-world, .mm-game { border-radius: 16px; }
+.mm-empty { border-color: var(--tr-line); }
+.mm-code-tag { background: rgba(63, 167, 160, 0.18); color: #9fe0da; }
+/* ---------- Handy: große Tippflächen, klare Abstände ---------- */
+body.touch .modal button, body.touch .mm-content button, body.touch .modal select { min-height: 42px; }
+body.touch .modal input, body.touch .modal select, body.touch .mm-content input { min-height: 42px; font-size: 16px; }
+body.touch .modal button.small { min-height: 38px; padding: 6px 12px; }
+body.phone .modal > .panel { padding: 26px 14px 12px; }
+body.phone .modal > .panel::before { top: 8px; }
+body.phone .modal > .panel::after { inset: 5px; }
+body.phone .modal h2 { font-size: 17px; padding-bottom: 6px; margin-bottom: 8px; }
+body.phone .modal .panel > .row:last-child { margin-top: 10px !important; }
+body.phone .menu.mm { place-items: stretch; height: 100%; }
+body.phone .mm-side { min-height: 0; height: 100%; }
+body.phone .mm-navs { gap: 1px; }
+body.phone .mm-nav { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+body.phone .mm-main { height: 100%; }
+body.phone .mm-content button { min-height: 38px; }
+body.phone .mm-lbl small { display: none; }
+body.phone .mm-h::after { display: none; }
+@media (hover: none) { button:hover:not(:disabled) { filter: none; } .mm-world:hover, .mm-game:hover, .mm-cta:hover { transform: none; } }
+/* Handy: Startseite soll ohne Scrollen passen */
+body.phone .mm-pv { height: 120px; }
+body.phone .mm-hero { grid-template-columns: 110px minmax(0, 1fr); gap: 10px; }
+body.phone .mm-who { gap: 6px; }
+body.phone .mm-nameinp { font-size: 15px; min-height: 34px; padding: 4px 10px; }
+body.phone .mm-cta { padding: 6px 12px; }
+body.phone .mm-cta span { font-size: 16px; letter-spacing: 3px; }
+body.phone .mm-cta.alt span { font-size: 13px; }
+body.phone .mm-quick { margin-top: 8px; gap: 6px; }
+body.phone .mm-content { padding: 10px 12px; }
+body.phone .mm-code { min-height: 34px; }
