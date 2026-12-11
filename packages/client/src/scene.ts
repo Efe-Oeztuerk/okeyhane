@@ -20,6 +20,7 @@ import { sfx } from './sound.ts';
 import { makeShisha, animateShisha, type ShishaStyle } from './props.ts';
 import { placeModel, loadModel } from './models.ts';
 import { pbr, boxUV, texBox, hipRoof } from './pbr.ts';
+import { addTurkishDetails, copperShade } from './interior.ts';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const TABLE_Y = 0.74;
@@ -379,8 +380,15 @@ export class World {
     this.classic.cat.sign.push(sign);
 
     // Theke mit Semaver
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3, 1.05, 0.7), new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.6 }));
-    counter.position.set(2.8, 0.525, -d / 2 + 0.6);
+    // Holztheke mit Brettern (Foto-Textur) und Kassetten-Leisten
+    const counter = texBox(3, 1.05, 0.7, 2.8, 0.525, -d / 2 + 0.6, pbr('weathered_planks', { tint: '#a07048' }), 1.2);
+    for (let i = 0; i < 4; i++) {
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.025), new THREE.MeshStandardMaterial({ color: '#4a2c18', roughness: 0.5 }));
+      fr.position.set(1.7 + i * 0.73, 0.52, -d / 2 + 0.96);
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.03), pbr('weathered_planks', { tint: '#8a5a38' }));
+      inner.position.copy(fr.position);
+      this.scene.add(fr, inner);
+    }
     counter.castShadow = counter.receiveShadow = true;
     this.scene.add(counter);
     const top = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.05, 0.8), new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.3 }));
@@ -486,8 +494,9 @@ export class World {
       cord.position.set(x + 0.6, ROOM.h - 0.55, z);
       this.scene.add(cord);
       this.classic.cat.lamps.push(cord);
-      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#2f5e46', side: THREE.DoubleSide, roughness: 0.5 }));
-      shade.position.set(x + 0.6, ROOM.h - 1.15, z);
+      // Kupfer-Glockenschirm (traditionell) statt grünem Blechschirm
+      const shade = copperShade();
+      shade.position.set(x + 0.6, ROOM.h - 1.25, z);
       this.scene.add(shade);
       this.classic.cat.lamps.push(shade);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: '#ffe0a0' }));
@@ -505,6 +514,8 @@ export class World {
       this.classic.lampLights.push(l);
     }
     this.buildFacade();
+    // Çaydanlık, Cezves, Baklava, Simit, Sedir, İznik-Teller
+    addTurkishDetails(this.scene, w, d, this.classic.cat);
     // Lokum-Teller auf der Theke (Sketchfab: nur_ay)
     const lokum = new THREE.Group();
     placeModel(lokum, 'lokum', 0.45, 'width');
@@ -2468,6 +2479,9 @@ export class World {
     { x: -3.3, z: -2.4, r: 0.8 },
     { x: -5.2, z: ROOM.d / 2 + 1.1, r: 0.95 },
     { x: 0, z: GARDEN.z1 - 1.3, r: 0.85 },
+    // Sedir an der Westwand
+    { x: -ROOM.w / 2 + 0.1, z: -1.0, r: 0.75 },
+    { x: -ROOM.w / 2 + 0.1, z: 0.6, r: 0.75 },
   ];
 
   private pickNdc(ndc: THREE.Vector2, targets: THREE.Object3D[]): THREE.Object3D | null {
