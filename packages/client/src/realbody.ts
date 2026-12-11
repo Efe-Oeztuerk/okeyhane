@@ -323,6 +323,7 @@ export class RealBody {
 
     this.model = model;
     this.kindQ = base.kind === 'q' && !npc;
+    if (this.kindQ) void loadClip('ziplama'); // schon vorladen, damit das Emote sofort startet
     model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.rest.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
     });

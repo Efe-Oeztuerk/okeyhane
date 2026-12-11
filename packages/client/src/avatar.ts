@@ -1507,7 +1507,8 @@ export class Avatar3D {
           const real = this.real;
           if (real?.canClip) {
             // eigene Bewegungsdatei auf der echten Figur (Aufstehen, Sprünge und Landung stecken in der Datei)
-            real.clipAt('ziplama', a.t);
+            // Datei noch nicht da: Zeit anhalten, statt in Sitzhaltung zu schweben
+            if (!real.clipAt('ziplama', a.t)) a.t = 0;
           } else {
             // Comic-Figur und Berufsfiguren: Hüpfen auf den Füßen, Beine wechseln sich ab, Arme hoch
             const w = envelope(p, 0.06, 0.94);
