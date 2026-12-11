@@ -1393,12 +1393,12 @@ export class Avatar3D {
     this.bubbleT = 4;
   }
 
-  emote(key: string) {
-    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6, ziplama: 5.57 };
+  emote(key: string, inPlace = false) {
+    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6, ziplama: 3.6 };
     // der Salto läuft ungestört zu Ende
     if (this.anim?.key === 'ziplama' && this.anim.t < this.anim.dur) return;
     this.anim = { key, t: 0, dur: durs[key] ?? 1.4 };
-    if (key === 'ziplama') {
+    if (key === 'ziplama' && !inPlace) {
       // vom Stuhl aufstehen: einen Schritt hinter den Stuhl auf den Boden
       this.clipHome = { pos: this.root.position.clone() };
       const r = this.root.rotation.y;
@@ -1504,19 +1504,22 @@ export class Avatar3D {
           break;
         }
         case 'ziplama': {
-          const real = this.real;
-          if (real?.canClip) {
-            // Bewegungsdatei auf der echten Figur (Boden, Aufstehen und Landung steckt in der Datei)
-            real.clipAt('ziplama', a.t);
-          } else {
-            // Comic-Figur und Berufsfiguren: Hüpfer mit hochgerissenen Armen
-            const hop = Math.abs(Math.sin(a.t * 7)) * 0.16 * envelope(p, 0.08, 0.92);
-            this.root.position.y = 0.79 + hop;
-            Object.assign(tR, POSE_UP_R);
-            Object.assign(tL, POSE_UP_R);
-            head.x += -0.15;
-          }
-          if (!a.fired && a.t >= 5.19) {
+          // Hüpfen auf den Füßen: Knie federn, Beine wechseln sich ab, Arme hoch
+          const w = envelope(p, 0.06, 0.94);
+          const ph = a.t * 7;
+          const air = Math.abs(Math.sin(ph));
+          const hop = air * 0.2 * w;
+          if (this.standing) this.root.position.y += hop;
+          else this.root.position.y = 0.79 + hop;
+          this.legs.forEach((l, i) => {
+            const lift = i ? air : air * 0.45;
+            l.hip.rotation.x = -w * (0.18 + 0.5 * lift);
+            l.knee.rotation.x = w * (0.55 * (1 - air) + 0.8 * lift);
+          });
+          Object.assign(tR, POSE_UP_R);
+          Object.assign(tL, POSE_UP_R);
+          head.x += -0.15;
+          if (!a.fired && a.t >= 3.3) {
             a.fired = true;
             this.onSlam?.(); // Landung: Rums und leichtes Wackeln
           }
@@ -1582,6 +1585,7 @@ export class Avatar3D {
       if (a.t >= a.dur) {
         if (a.key === 'ziplama') {
           this.real?.clipStop();
+          if (!this.standing) this.poseLegs(0);
           if (this.clipHome) this.root.position.copy(this.clipHome.pos);
           this.clipHome = null;
         }

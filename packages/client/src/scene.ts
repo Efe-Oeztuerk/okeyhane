@@ -1504,7 +1504,7 @@ export class World {
         sfx.slam();
         this.shakeT = 0.25;
       };
-      a.root.visible = (s !== mySeat || !!this.third) && !this.hiddenSeats.has(s);
+      a.root.visible = (s !== mySeat || (!!this.third && this.seated !== null)) && !this.hiddenSeats.has(s);
       this.tableRoot.add(a.root);
       this.avatars[s] = a;
       a.setLook(p.name, nameLook((p as any).look));
@@ -1689,12 +1689,19 @@ export class World {
 
   emote(seat: number, key: string, ring = false) {
     const av = this.avatars[seat];
+    // man steht gerade (läuft herum): Salto auf der stehenden Figur, nicht auf dem leeren Stuhl
+    if (key === 'ziplama' && seat === this.mySeat && this.seated === null && this.selfAvatar) {
+      this.selfAvatar.emote(key, true);
+      this.setThird('emote');
+      this.emoteCamT = 4.1;
+      return;
+    }
     if (av && ring) av.ringNext = true;
     av?.emote(key);
     // eigener Salto: für die Dauer in die 3. Person wechseln
     if (key === 'ziplama' && seat === this.mySeat) {
       this.setThird('emote');
-      this.emoteCamT = 5.9;
+      this.emoteCamT = 4.1;
     }
     if (key === 'tea') setTimeout(() => sfx.sip(), 800);
     if (key === 'nargile') setTimeout(() => sfx.smoke(), 1500);
@@ -1819,7 +1826,7 @@ export class World {
       this.stopLook();
       this.onFocusChange?.(true);
     }
-    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || !!this.third));
+    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || (!!this.third && this.seated !== null)));
   }
 
   /**
@@ -1970,7 +1977,7 @@ export class World {
     // Lauf-Position neben den Stuhl, damit man beim Aufstehen dort steht
     this.walkPos.set(sp.pos.x + d.x * 0.6, 1.6, sp.pos.z + d.z * 0.6);
     this.yaw = Math.atan2(d.x, d.z);
-    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || !!this.third));
+    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || (!!this.third && this.seated !== null)));
   }
 
   private updateLounge(dt: number) {
@@ -2031,7 +2038,7 @@ export class World {
     if (hidden) this.hiddenSeats.add(seat);
     else this.hiddenSeats.delete(seat);
     const a = this.avatars[seat];
-    if (a) a.root.visible = !hidden && (seat !== this.mySeat || !!this.third);
+    if (a) a.root.visible = !hidden && (seat !== this.mySeat || (!!this.third && this.seated !== null));
   }
 
   private updateWalkers(dt: number) {
@@ -2060,7 +2067,7 @@ export class World {
   setThird(mode: 'back' | 'front' | 'emote' | null) {
     if (this.third === mode) return;
     this.third = mode;
-    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || !!mode));
+    this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || (!!mode && this.seated !== null)));
   }
   /** eigene (stehende) Figur zum Herumlaufen */
   setSelf(spec: Avatar, name: string) {
@@ -3488,8 +3495,11 @@ export class World {
       }
       if (this.third) {
         const head = new THREE.Vector3(this.walkPos.x, 1.55, this.walkPos.z);
+        if (this.third === 'emote') head.y = 0.95; // Salto: tiefer und weiter weg, damit man alles sieht
         const camPos =
-          this.third === 'back'
+          this.third === 'emote'
+            ? head.clone().addScaledVector(fwd, 2.9).add(new THREE.Vector3(0, 0.5, 0))
+            : this.third === 'back'
             ? head.clone().addScaledVector(fwd, -2.1).add(new THREE.Vector3(0, 0.45, 0))
             : head.clone().addScaledVector(fwd, 1.6).add(new THREE.Vector3(0, 0.05, 0));
         this.camera.position.lerp(camPos, 1 - Math.pow(0.0005, dt));

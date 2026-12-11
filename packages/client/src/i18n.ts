@@ -290,7 +290,7 @@ const dict = {
     e_headshake: 'Kopf schütteln',
     e_rubhands: 'Hände reiben',
     e_tespih: 'Tespih',
-    e_ziplama: 'Salto schlagen',
+    e_ziplama: 'Hüpfen',
     eye_wink: 'Zwinkern (1)',
     eye_blink: 'Schnell blinzeln (2)',
     eye_wide: 'Augen aufreißen (3)',
