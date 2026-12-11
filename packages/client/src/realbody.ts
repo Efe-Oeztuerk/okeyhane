@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Avatar } from '../../server/src/protocol.ts';
 import { BUILD_SCALE, headExtras, neckExtras, wristExtras, handExtras, type HeadFrame } from './realextras.ts';
 
@@ -77,6 +78,7 @@ function loadExclusive(id: string) {
   }
   return p;
 }
+const smoothCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const texCache = new Map<string, THREE.Texture>();
 function tex(url: string) {
   let t = texCache.get(url);
@@ -177,6 +179,17 @@ export class RealBody {
       const node = src.getObjectByName(base.id) ?? src.children[0];
       model = skClone(node);
       model.position.set(0, 0, 0);
+      // die Berufs-Figuren sind flach schattiert (kantige Gesichter) → weiche Normalen
+      model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        let g = smoothCache.get(m.geometry);
+        if (!g) {
+          g = toCreasedNormals(m.geometry, Math.PI / 2.6);
+          smoothCache.set(m.geometry, g);
+        }
+        m.geometry = g;
+      });
     }
     if (this.disposed) return;
     const wrap = new THREE.Group();
@@ -354,7 +367,7 @@ export class RealBody {
         .replace(
           '#include <common>',
           `#include <common>
-uniform vec4 uLim; uniform vec4 uMisc; varying vec3 vCloth;`,
+uniform vec4 uLim; uniform vec4 uMisc; varying vec3 vCloth; varying vec3 vCP;`,
         )
         .replace(
           '#include <begin_vertex>',
@@ -365,9 +378,10 @@ uniform vec4 uLim; uniform vec4 uMisc; varying vec3 vCloth;`,
   float shoes = step(hh, uLim.x);
   float pants = (1.0 - shoes) * step(hh, uLim.y);
   bool arm = ax > uMisc.z;
-  float neckLim = uLim.z + smoothstep(0.06, 0.14, ax) * 0.12;
+  float neckLim = uLim.z - 0.008 + 0.13 * pow(clamp(ax / 0.13, 0.0, 1.0), 2.0);
   float shirt = (1.0 - shoes - pants) * (arm ? step(ax, uLim.w) : step(hh, neckLim));
   vCloth = vec3(shirt, pants, shoes);
+  vCP = vec3(hh, position.x, (uMisc.x < 1.5 ? position.z : position.y));
   transformed += objectNormal * (shirt * 0.012 + pants * 0.008 + shoes * 0.01);
 }`,
         );
@@ -375,27 +389,48 @@ uniform vec4 uLim; uniform vec4 uMisc; varying vec3 vCloth;`,
         .replace(
           '#include <common>',
           `#include <common>
-uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform vec3 uTint; varying vec3 vCloth;`,
+uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform vec3 uTint; uniform vec4 uLim; uniform vec4 uMisc;
+varying vec3 vCloth; varying vec3 vCP;
+// Kleidungsgrenzen pro Pixel (statt pro Ecke) → saubere Kragen-, Bund- und Ärmelkanten
+vec4 clothMask() {
+  float hh = vCP.x; float ax = abs(vCP.y);
+  float shoes = step(hh, uLim.x);
+  float pants = (1.0 - shoes) * step(hh, uLim.y);
+  bool arm = ax > uMisc.z;
+  float neckLim = uLim.z - 0.008 + 0.13 * pow(clamp(ax / 0.13, 0.0, 1.0), 2.0);
+  float shirt = (1.0 - shoes - pants) * (arm ? step(ax, uLim.w) : step(hh, neckLim));
+  // Bündchen an Kragen und Ärmel, Gürtel am Hosenbund
+  float band = arm ? step(uLim.w - 0.022, ax) : step(neckLim - 0.016, hh);
+  float belt = pants * step(uLim.y - 0.035, hh);
+  return vec4(shirt, pants, shoes, shirt * band + belt * 2.0);
+}`,
         )
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
 {
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-  float w = clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0);
-  vec3 cloth = uShirt * vCloth.x + uPants * vCloth.y + uShoes * vCloth.z;
+  vec4 cm = clothMask();
+  float w = clamp(cm.x + cm.y + cm.z, 0.0, 1.0);
+  vec3 cloth = uShirt * cm.x + uPants * cm.y + uShoes * cm.z;
+  // feines Gewebe (Strick am Hemd, Köper an der Hose) und dunklere Bündchen
+  float knit = sin(vCP.x * 520.0) * sin(vCP.y * 520.0 + vCP.z * 300.0);
+  float twill = sin((vCP.x + vCP.y) * 380.0);
+  cloth *= 1.0 + cm.x * knit * 0.035 + cm.y * twill * 0.03;
+  cloth *= cm.w > 1.5 ? 0.0 : 1.0 - cm.w * 0.22;
+  if (cm.w > 1.5) cloth = vec3(0.09, 0.06, 0.04);
   diffuseColor.rgb = mix(diffuseColor.rgb * uTint, cloth * (0.9 + lum * 0.12), w);
 }`,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-normal = normalize(mix(normal, nonPerturbedNormal, clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0)));`,
+{ vec4 cn = clothMask(); normal = normalize(mix(normal, nonPerturbedNormal, clamp(cn.x + cn.y + cn.z, 0.0, 1.0))); }`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.85, clamp(vCloth.x + vCloth.y, 0.0, 1.0));`,
+{ vec4 cr = clothMask(); roughnessFactor = mix(roughnessFactor, cr.w > 1.5 ? 0.45 : 0.85, clamp(cr.x + cr.y, 0.0, 1.0)); }`,
         );
     };
     mat.customProgramCacheKey = () => 'qcloth';

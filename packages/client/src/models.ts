@@ -102,6 +102,7 @@ export const CREDITS = [
   { what: 'Red Bull Energy Drink Can (CC BY)', author: 'martin_dalm', url: 'https://sketchfab.com/3d-models/red-bull-energy-drink-can-2a29aa47ffd74b6395d07cd270db4735' },
   { what: 'Soda Cans – 500ml (CC BY-NC)', author: 'Mark Peters', url: 'https://sketchfab.com/3d-models/soda-cans-500ml-free-download-84452c6420a44ea4be84c49fc6b2df6c' },
   { what: 'Çay-Untertasse (Textur aus „Tea“, 3dexport)', author: '3dexport', url: 'https://3dexport.com' },
+  { what: 'Boğaz-Ufer, Yalıs, Konak, Bäume, Fähre und türkische Einrichtung (prozedural, eigene Arbeit; nutzt Mint-Haus und Poly-Haven-Texturen von oben)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Welten Bahçe, Boğaz, VIP-Salon, Eski, Gece, Modern (prozedural, eigene Arbeit)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Vocations and Uniforms (Gäste & Berufsfiguren, CC BY-SA – angepasst)', author: 'itch.io-Asset „Vocations and Uniforms“', url: 'https://itch.io' },
 ];

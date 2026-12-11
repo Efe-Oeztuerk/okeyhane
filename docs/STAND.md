@@ -30,10 +30,16 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 - [x] Leistung: Teeglas mit „Transmission“ verdoppelte alle Zeichnungen → behoben (Zeichenaufrufe im Sitzen etwa halbiert)
 - [x] VIP-Okey-Salon (ersetzt Deluxe), Aquarium am Bosporus, Möbel je Welt
 - [x] Charakter-Editor mit drehbarer Vorschau, Kameraansichten, Reitern; Tespih für realistische Figuren
+- [x] Boğaz mit echtem 3D-Ufer (Hügel, Häuser, Zypressen, Moschee, Turm, Fensterlichter am Abend), Holz-Yalıs mit Erkern, Stadtdampfer und Kayıks
+- [x] Bahçe: traditionelles Konak (Yalı-Bauweise) statt moderner Villa, weiche Laubbäume und Zypressen
+- [x] Innen: Sedir mit Kilim-Kissen, İznik-Teller, Çaydanlık, Cezves an der Messingstange, Baklava, Simit-Ständer, Kupferlampen, Holztheke mit Kassetten
+- [x] Menüfenster: immer nur eins offen; Tippen daneben schließt (auch am Handy)
+- [x] Grafikerkennung: Radeon 780M/880M gilt als „hoch“, schwächere AMD-iGPUs als „mittel“
 
 ### Charakter
 - [x] Comic-Figuren mit vielen Optionen
 - [x] Realistische Figuren (Quaternius + Berufsfiguren): Körperbau, Bart, Schnurrbart, Mützen, Brillen, Schmuck, Zigarre
+- [x] Kleidung der realistischen Figuren: saubere runde Kragen, Bündchen, Gürtel, Stoffstruktur; Berufsfiguren weich schattiert
 - [x] 7 KI-Stimmen mit Hörprobe
 - [x] Account-exklusive Figuren (verschlüsselt im Repo, Schlüssel in Supabase), Admin sieht alle
 
