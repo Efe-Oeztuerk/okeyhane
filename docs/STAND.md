@@ -40,6 +40,7 @@ Letzte Aktualisierung: **8. Dezember 2026 (Redesign Teil 1)** · Commit-Historie
 - [x] Comic-Figuren mit vielen Optionen
 - [x] Realistische Figuren (Quaternius + Berufsfiguren): Körperbau, Bart, Schnurrbart, Mützen, Brillen, Schmuck, Zigarre
 - [x] Kleidung der realistischen Figuren: saubere runde Kragen, Bündchen, Gürtel, Stoffstruktur; Berufsfiguren weich schattiert
+- [x] Emote „Takla at“ (Salto aus Bewegungsdatei, Kamera wechselt dabei in die 3. Person; Comic- und Berufsfiguren hüpfen stattdessen)
 - [x] 7 KI-Stimmen mit Hörprobe
 - [x] Account-exklusive Figuren (verschlüsselt im Repo, Schlüssel in Supabase), Admin sieht alle
 

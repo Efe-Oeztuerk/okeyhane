@@ -1680,6 +1680,11 @@ export class World {
     const av = this.avatars[seat];
     if (av && ring) av.ringNext = true;
     av?.emote(key);
+    // eigener Salto: für die Dauer in die 3. Person wechseln
+    if (key === 'ziplama' && seat === this.mySeat) {
+      this.setThird('emote');
+      this.emoteCamT = 5.9;
+    }
     if (key === 'tea') setTimeout(() => sfx.sip(), 800);
     if (key === 'nargile') setTimeout(() => sfx.smoke(), 1500);
   }
@@ -2037,10 +2042,11 @@ export class World {
   // ------------------------------------------------------------ 3rd Person
 
   /** gehaltene Taste: eigene Figur von hinten oder vorne sehen */
-  third: 'back' | 'front' | null = null;
+  third: 'back' | 'front' | 'emote' | null = null;
+  private emoteCamT = 0;
   private selfAvatar: Avatar3D | null = null;
   private selfKey = '';
-  setThird(mode: 'back' | 'front' | null) {
+  setThird(mode: 'back' | 'front' | 'emote' | null) {
     if (this.third === mode) return;
     this.third = mode;
     this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || !!mode));
@@ -3417,7 +3423,15 @@ export class World {
         const dir = seatPos(this.seated);
         const head = dir.clone().multiplyScalar(1.04).add(this.tableRoot.position);
         head.y = 1.42;
-        if (this.third === 'back') {
+        if (this.third === 'emote') {
+          // Salto: Figur steht hinter dem Stuhl, Kamera seitlich davor
+          const spot = dir.clone().multiplyScalar(1.04 + 0.85).add(this.tableRoot.position);
+          const side = new THREE.Vector3(-dir.z, 0, dir.x);
+          camPos = spot.clone().addScaledVector(dir, -1.7).addScaledVector(side, 2.6);
+          camPos.y = 1.5;
+          look = spot.clone();
+          look.y = 0.85;
+        } else if (this.third === 'back') {
           camPos = head.clone().add(dir.clone().multiplyScalar(1.5)).add(new THREE.Vector3(0, 0.55, 0));
           look = head.clone().add(dir.clone().multiplyScalar(-1.0)).add(new THREE.Vector3(0, -0.45, 0));
         } else {
@@ -3562,6 +3576,10 @@ export class World {
       const d = new Date();
       this.clockHands.h.rotation.z = -((d.getHours() % 12) + d.getMinutes() / 60) * (Math.PI / 6);
       this.clockHands.m.rotation.z = -d.getMinutes() * (Math.PI / 30);
+    }
+    if (this.emoteCamT > 0) {
+      this.emoteCamT -= dt;
+      if (this.emoteCamT <= 0 && this.third === 'emote') this.setThird(null);
     }
     for (const a of this.avatars) a?.update(dt);
     for (const n of this.npcs) {

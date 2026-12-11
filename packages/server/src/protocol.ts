@@ -79,7 +79,7 @@ export type QuickKey =
   | 'tesekkur'
   | 'gecmisOlsun';
 
-export type EmoteKey = 'slam' | 'tea' | 'nargile' | 'headshake' | 'rubhands' | 'tespih';
+export type EmoteKey = 'slam' | 'tea' | 'nargile' | 'headshake' | 'rubhands' | 'tespih' | 'ziplama';
 export type EyeKey = 'wink' | 'blink' | 'wide';
 
 export interface MediaState {

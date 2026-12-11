@@ -682,6 +682,7 @@ export class Avatar3D {
   private bubble: THREE.Sprite | null = null;
   private bubbleT = 0;
   private anim: Anim | null = null;
+  private clipHome: { pos: THREE.Vector3 } | null = null;
   private eyeAnim: Anim | null = null;
   private time = Math.random() * 10;
   private blinkIn = 2 + Math.random() * 3;
@@ -1393,8 +1394,18 @@ export class Avatar3D {
   }
 
   emote(key: string) {
-    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6 };
+    const durs: Record<string, number> = { slam: 1.1, tea: 3.0, nargile: 4.2, headshake: 1.4, rubhands: 1.8, tespih: 2.6, ziplama: 5.57 };
+    // der Salto läuft ungestört zu Ende
+    if (this.anim?.key === 'ziplama' && this.anim.t < this.anim.dur) return;
     this.anim = { key, t: 0, dur: durs[key] ?? 1.4 };
+    if (key === 'ziplama') {
+      // vom Stuhl aufstehen: einen Schritt hinter den Stuhl auf den Boden
+      this.clipHome = { pos: this.root.position.clone() };
+      const r = this.root.rotation.y;
+      this.root.position.x -= Math.sin(r) * 0.85;
+      this.root.position.z -= Math.cos(r) * 0.85;
+      this.root.position.y = 0.79;
+    }
   }
 
   eye(key: string) {
@@ -1492,6 +1503,25 @@ export class Avatar3D {
           }
           break;
         }
+        case 'ziplama': {
+          const real = this.real;
+          if (real?.canClip) {
+            // Bewegungsdatei auf der echten Figur (Boden, Aufstehen und Landung steckt in der Datei)
+            real.clipAt('ziplama', a.t);
+          } else {
+            // Comic-Figur und Berufsfiguren: Hüpfer mit hochgerissenen Armen
+            const hop = Math.abs(Math.sin(a.t * 7)) * 0.16 * envelope(p, 0.08, 0.92);
+            this.root.position.y = 0.79 + hop;
+            Object.assign(tR, POSE_UP_R);
+            Object.assign(tL, POSE_UP_R);
+            head.x += -0.15;
+          }
+          if (!a.fired && a.t >= 5.19) {
+            a.fired = true;
+            this.onSlam?.(); // Landung: Rums und leichtes Wackeln
+          }
+          break;
+        }
         case 'tea': {
           const w = envelope(p, 0.28, 0.72);
           showGlass = true;
@@ -1549,7 +1579,14 @@ export class Avatar3D {
           break;
         }
       }
-      if (a.t >= a.dur) this.anim = null;
+      if (a.t >= a.dur) {
+        if (a.key === 'ziplama') {
+          this.real?.clipStop();
+          if (this.clipHome) this.root.position.copy(this.clipHome.pos);
+          this.clipHome = null;
+        }
+        this.anim = null;
+      }
     }
 
     // weich zu den Zielen bewegen

@@ -78,6 +78,32 @@ function loadExclusive(id: string) {
   }
   return p;
 }
+/** Fertige Bewegungsdatei (Quaternius-Skelett) – ohne Vorwärtslauf, die Figur bleibt auf der Stelle */
+const clipCache = new Map<string, Promise<THREE.AnimationClip | null>>();
+function loadClip(name: string) {
+  let p = clipCache.get(name);
+  if (!p) {
+    p = loader
+      .loadAsync(`/models/emotes/${name}.glb`)
+      .then((g) => {
+        const clip = g.animations[0];
+        if (!clip) return null;
+        for (const tr of clip.tracks) {
+          if (tr.name === 'pelvis.position') {
+            // Becken-Position liegt im Wurzel-Raum (x seitwärts, y vorwärts, z hoch): Vorwärtslauf entfernen
+            const v = tr.values;
+            const y0 = v[1];
+            for (let i = 1; i < v.length; i += 3) v[i] = y0;
+          }
+        }
+        return clip;
+      })
+      .catch(() => null);
+    clipCache.set(name, p);
+  }
+  return p;
+}
+
 const smoothCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const texCache = new Map<string, THREE.Texture>();
 function tex(url: string) {
@@ -137,6 +163,56 @@ export class RealBody {
   private bones: Partial<Record<string, THREE.Bone>> = {};
   private restRoot = new THREE.Quaternion();
   private disposed = false;
+  private model: THREE.Object3D | null = null;
+  private rest: { b: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion }[] = [];
+  private mixer: THREE.AnimationMixer | null = null;
+  private clipName = '';
+  private clipLoading = false;
+  /** nur die Quaternius-Figuren haben genau das Skelett der Bewegungsdateien */
+  get canClip() {
+    return this.ready && this.kindQ;
+  }
+  private kindQ = false;
+  /** läuft gerade eine Bewegungsdatei? (dann übernimmt sync() nichts) */
+  clipActive = false;
+
+  /** Bewegungsdatei auf Zeit t (Sekunden) stellen; false solange sie noch lädt */
+  clipAt(name: string, t: number): boolean {
+    if (!this.canClip || !this.model) return false;
+    if (this.clipName !== name) {
+      if (this.clipLoading) return false;
+      this.clipLoading = true;
+      void loadClip(name).then((clip) => {
+        this.clipLoading = false;
+        if (!clip || this.disposed || !this.model) return;
+        this.mixer?.stopAllAction();
+        this.mixer = new THREE.AnimationMixer(this.model);
+        const act = this.mixer.clipAction(clip);
+        act.setLoop(THREE.LoopOnce, 1);
+        act.clampWhenFinished = true;
+        act.play();
+        this.clipName = name;
+      });
+      return false;
+    }
+    this.clipActive = true;
+    this.mixer!.setTime(t);
+    this.model.updateMatrixWorld(true);
+    return true;
+  }
+  /** zurück zur normalen (vom Cartoon-Avatar gesteuerten) Haltung */
+  clipStop() {
+    if (!this.clipActive) return;
+    this.clipActive = false;
+    this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.clipName = '';
+    for (const r of this.rest) {
+      r.b.position.copy(r.p);
+      r.b.quaternion.copy(r.q);
+    }
+    this.model?.updateMatrixWorld(true);
+  }
 
   constructor(private spec: Avatar) {
     void this.build();
@@ -245,6 +321,11 @@ export class RealBody {
       this.drives[k] = { bone: b, restQ, restDir };
     }
 
+    this.model = model;
+    this.kindQ = base.kind === 'q' && !npc;
+    model.traverse((o) => {
+      if ((o as THREE.Bone).isBone) this.rest.push({ b: o, p: o.position.clone(), q: o.quaternion.clone() });
+    });
     if (base.kind === 'q') this.dressQ(model, base.fem);
     this.group.add(wrap);
     if (!npc) void this.addExtras(wrap, base.fem);
@@ -497,7 +578,7 @@ vec4 clothMask() {
 
   /** Haltung vom unsichtbaren Cartoon-Avatar übernehmen */
   sync(src: PoseSource) {
-    if (!this.ready) return;
+    if (!this.ready || this.clipActive) return;
     src.root.updateMatrixWorld(true);
     const rootQinv = src.root.getWorldQuaternion(_q2).invert().clone();
     const charQ = (o: THREE.Object3D, out: THREE.Quaternion) => out.copy(rootQinv).multiply(o.getWorldQuaternion(_q));
