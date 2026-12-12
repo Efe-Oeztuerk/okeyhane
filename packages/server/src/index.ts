@@ -1017,7 +1017,7 @@ function handle(c: Client, m: Msg) {
         // Zuschauer setzt sich in den Raum (Fernseher / Ecke) oder steht auf (null)
         if (c.seat !== null) throw new GameError('Du sitzt am Tisch');
         const k = m.spot === null || m.spot === undefined ? null : String(m.spot);
-        if (k !== null && !['tv0', 'tv1', 'c0', 'c1', 'c2', 'c3'].includes(k)) return;
+        if (k !== null && !/^(tv[01]|c[0-3]|r\d{1,2})$/.test(k)) return;
         if (k && [...t.spectators].some((x) => x !== c && x.lounge === k)) throw new GameError('Der Stuhl ist besetzt');
         c.lounge = k;
         pushTable(t);

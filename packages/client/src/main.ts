@@ -1503,7 +1503,11 @@ function spectHud(): boolean {
   return !(world.lounge ?? '').startsWith('tv');
 }
 function sitLounge(k: string | null) {
-  if (!table || you.seat !== null) return;
+  if (!table) return;
+  if (you.seat !== null) {
+    toast(getLang() === 'de' ? 'Du sitzt am Tisch – steh erst auf' : 'Masadasın – önce kalk');
+    return;
+  }
   if (k && table.spectators.some((s) => s.id !== myId && s.lounge === k)) {
     toast(getLang() === 'de' ? 'Da sitzt schon jemand' : 'Orada biri oturuyor');
     return;

@@ -105,3 +105,7 @@ Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen
 - M-Taste / 📺: zweites Drücken schließt das TV-Fenster wieder (`openMedia`, `data-media`).
 - Welt-Vorschaubilder `public/worlds/*.webp` neu aus dem aktuellen Look (Ultra) erzeugt, 480×270.
 - Nachthimmel mit Sternen (`public/tex/sky_night.webp`, Poly Haven Blue Lagoon Night, CC0) nur in Ultra.
+
+## Weltrand und Chill-Plätze (Boğaz / Bahçe)
+- Kamera-Sichtweite in Außenwelten 1600 m + Nebel (Farbe je Tageszeit), Himmelskuppel schreibt nicht mehr in den Tiefenpuffer → Welt endet nicht mehr abrupt; `seaside.ts`: Fernland-Fläche, Hügelring rundum, Meer bis zum Horizont.
+- `RoomTheme.spots`: Chill-Plätze (Bahçe: Sofa, 2 Sessel, 2 Pool-Liegen) als Lounge-Keys `r0…`; Server erlaubt `/^(tv[01]|c[0-3]|r\d{1,2})$/`. Man sitzt dort nur, ohne Okey-Tisch.

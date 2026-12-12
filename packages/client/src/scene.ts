@@ -774,6 +774,15 @@ export class World {
       this.seaside = new Seaside(GARDEN.z1, ROOM.w / 2, ROOM.d / 2, LOW, garden);
       this.scene.add(this.seaside.group);
     }
+    // Weite Außenwelt: Sichtweite + Dunst, damit die Welt am Rand nicht abbricht
+    const far = sea ? 1600 : 200;
+    if (this.camera.far !== far) {
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
+    if (sea) {
+      if (!this.scene.fog) this.scene.fog = new THREE.Fog('#cfe0ea', 140, 1000);
+    } else this.scene.fog = null;
     this.city?.setStreet(!sea);
     for (const o of this.farStreet) o.visible = !sea;
     // Außenwelt ohne Kahvehane-Gebäude (Bahçe)
@@ -899,6 +908,9 @@ export class World {
     this.farStreet.push(mosque);
     // Himmel
     this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), new THREE.MeshBasicMaterial({ map: this.skyMap('day'), side: THREE.BackSide, fog: false }));
+    // Himmel zuerst zeichnen und nicht in den Tiefenpuffer schreiben → Ferne (Hügel, Meer) hinter 120 m bleibt sichtbar
+    (this.skyDome.material as THREE.MeshBasicMaterial).depthWrite = false;
+    this.skyDome.renderOrder = -10;
     this.scene.add(this.skyDome);
     this.sun = new THREE.DirectionalLight('#fff2d8', 0.8);
     this.sun.position.set(8, 14, 20);
@@ -1452,6 +1464,7 @@ export class World {
     const skyM = this.skyDome.material as THREE.MeshBasicMaterial;
     skyM.map = this.skyMap(mode as any);
     skyM.needsUpdate = true;
+    if (this.scene.fog) (this.scene.fog as THREE.Fog).color.set(mode === 'day' ? '#cfe0ea' : mode === 'evening' ? '#e8b896' : '#151f33');
     for (const hm of this.houses) {
       const m = hm.material as THREE.MeshStandardMaterial;
       m.map = D.houseFacade(hm.userData.seed, mode === 'night');
@@ -1555,6 +1568,25 @@ export class World {
     }
     this.theme = th;
     if (th) this.scene.add(th.group);
+    // unsichtbare Klickflächen für Chill-Plätze (Sofas, Liegen)
+    for (const p of this.spotProxies) {
+      this.scene.remove(p);
+      const i = this.chairs.indexOf(p);
+      if (i >= 0) this.chairs.splice(i, 1);
+    }
+    this.spotProxies = [];
+    (th?.spots ?? []).forEach((sp, i) => {
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 0.95), new THREE.MeshBasicMaterial({ visible: false }));
+      m.position.y = sp.y + 0.1;
+      g.add(m);
+      g.position.set(sp.x, 0, sp.z);
+      g.userData.lounge = 'r' + i;
+      m.userData.lounge = 'r' + i;
+      this.scene.add(g);
+      this.chairs.push(g);
+      this.spotProxies.push(g);
+    });
     c.floor!.material = th?.floorMat ?? this.classicMats.floor;
     c.ceil!.material = th?.ceilMat ?? this.classicMats.ceil;
     for (const wl of c.walls) wl.material = th?.wallMat ?? this.classicMats.wall;
@@ -1885,12 +1917,18 @@ export class World {
   onLounge: ((key: string) => void) | null = null;
   onLoungeStand: (() => void) | null = null;
   private loungeChairs = new Map<string, THREE.Group>();
+  private spotProxies: THREE.Group[] = [];
   private loungeAvatars = new Map<string, { av: Avatar3D; key: string }>();
   private loungeOn = false;
 
   /** Stuhl-Position (Welt) + Blickziel für einen Zuschauer-Platz am aktuellen Tisch */
-  private loungeSpot(key: string): { pos: THREE.Vector3; look: THREE.Vector3; corner: boolean } {
+  private loungeSpot(key: string): { pos: THREE.Vector3; look: THREE.Vector3; corner: boolean; y?: number } {
     const off = this.tableRoot.position;
+    if (key[0] === 'r') {
+      const s = this.theme?.spots?.[Number(key.slice(1))];
+      if (!s) return { pos: new THREE.Vector3(0, 0, 0), look: new THREE.Vector3(0, 0, 3), corner: false, y: 0.45 };
+      return { pos: new THREE.Vector3(s.x, 0, s.z), look: new THREE.Vector3(s.x + s.fx * 3, 1, s.z + s.fz * 3), corner: false, y: s.y };
+    }
     if (key[0] === 'c') {
       const k = Number(key[1]);
       const dir = seatPos(k).add(seatPos((k + 1) % 4)).normalize();
@@ -1948,7 +1986,7 @@ export class World {
       }
       const sp = this.loungeSpot(k);
       const d = new THREE.Vector3(sp.pos.x - sp.look.x, 0, sp.pos.z - sp.look.z).normalize();
-      a.av.root.position.set(sp.pos.x - d.x * 0.03, 0.45, sp.pos.z - d.z * 0.03);
+      a.av.root.position.set(sp.pos.x - d.x * 0.03, sp.y ?? 0.45, sp.pos.z - d.z * 0.03);
       facing(a.av.root, d.x, d.z);
     }
     if (this.lounge && !show) this.sitLounge(null);
@@ -1965,7 +2003,7 @@ export class World {
     const sp = this.loungeSpot(key);
     const d = new THREE.Vector3(sp.pos.x - sp.look.x, 0, sp.pos.z - sp.look.z).normalize();
     const eye = sp.pos.clone().addScaledVector(d, sp.corner ? 0.1 : 0.05);
-    eye.y = sp.corner ? 1.45 : 1.2;
+    eye.y = sp.y !== undefined ? sp.y + 0.85 : sp.corner ? 1.45 : 1.2;
     this.camTarget = { pos: eye, look: sp.corner ? sp.look.clone() : sp.look.clone().add(new THREE.Vector3(0, -0.15, 0)) };
     // direkt hinsetzen (nicht quer durch Tisch und Spieler fliegen)
     this.camera.position.copy(this.camTarget.pos);
@@ -1975,7 +2013,8 @@ export class World {
     this.seatPitch = 0;
     this.stopLook();
     // Lauf-Position neben den Stuhl, damit man beim Aufstehen dort steht
-    this.walkPos.set(sp.pos.x + d.x * 0.6, 1.6, sp.pos.z + d.z * 0.6);
+    const out = sp.y !== undefined ? -1.2 : 0.6;
+    this.walkPos.set(sp.pos.x + d.x * out, 1.6, sp.pos.z + d.z * out);
     this.yaw = Math.atan2(d.x, d.z);
     this.avatars.forEach((a, s) => a && (a.root.visible = s !== this.mySeat || (!!this.third && this.seated !== null)));
   }

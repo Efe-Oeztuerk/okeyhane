@@ -137,6 +137,7 @@ export interface BahceWorld {
   setMode(mode: 'day' | 'evening' | 'night'): void;
   /** runde Hindernisse zum Laufen */
   obstacles: { x: number; z: number; r: number }[];
+  spots: { x: number; z: number; fx: number; fz: number; y: number }[];
 }
 
 type TvSpot = { pos: THREE.Vector3; rotY: number; w: number; h: number };
@@ -157,6 +158,7 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   const sway: { o: THREE.Object3D; ph: number; amp: number }[] = [];
   const P = GFX.particles;
   const obstacles: { x: number; z: number; r: number }[] = [];
+  const spots: { x: number; z: number; fx: number; fz: number; y: number }[] = [];
 
   // ---------------- Rasen (groß) + Steinplatten-Wege (Foto-Gras nur in Ultra)
   let grass: THREE.Texture;
@@ -280,6 +282,7 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   };
   lounger(-PW / 2 + 1, PD / 2 + 1.3);
   lounger(-PW / 2 + 2.1, PD / 2 + 1.3);
+  for (const lx of [-PW / 2 + 1, -PW / 2 + 2.1]) spots.push({ x: px + lx, z: pz + PD / 2 + 1.3 - 0.25, fx: 0, fz: 1, y: 0.4 });
   pool.position.set(px, 0, pz);
   group.add(pool);
   obstacles.push({ x: px - 1.5, z: pz, r: 1.8 }, { x: px + 1.5, z: pz, r: 1.8 });
@@ -659,6 +662,8 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   lounge.position.set(9.0, 0, -4.6);
   group.add(lounge);
   obstacles.push({ x: 9.0, z: -4.6, r: 1.4 });
+  // Chill-Plätze: Sofa (2) und zwei Sessel – nur sitzen, kein Okey
+  spots.push({ x: 8.45, z: -5.55, fx: 0, fz: 1, y: 0.5 }, { x: 9.55, z: -5.55, fx: 0, fz: 1, y: 0.5 }, { x: 7.6, z: -4.4, fx: 1, fz: 0, y: 0.5 }, { x: 10.4, z: -4.4, fx: -1, fz: 0, y: 0.5 });
 
   // ---------------- Lichterketten (von der Laube zu Pfosten/Bäumen) + Laternen
   const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff2c8', emissive: '#ffcf6a', emissiveIntensity: 0.3 });
@@ -745,6 +750,7 @@ export function buildBahce(r: Box, z1: number, tvs: TvSpot[], low: boolean): Bah
   return {
     group,
     obstacles,
+    spots,
     setMode(mode) {
       const lit = mode !== 'day';
       bulbMat.emissiveIntensity = lit ? (mode === 'night' ? 2.4 : 1.5) : 0.3;

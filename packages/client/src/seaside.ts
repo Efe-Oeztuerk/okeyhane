@@ -187,6 +187,29 @@ export class Seaside {
     const meadow = new THREE.Mesh(new THREE.PlaneGeometry(900, 300).rotateX(-Math.PI / 2), meadowMat);
     meadow.position.set(0, -0.08, z1 - 90 - 150);
     G.add(meadow);
+    // Fernland: riesige Fläche unter der Wiese + Hügelring rundum – verschwindet im Dunst (Nebel in scene.ts), kein Weltende
+    const outerLand = new THREE.Mesh(new THREE.PlaneGeometry(3400, 1800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#86a06c', roughness: 1 }));
+    outerLand.position.set(0, -0.12, z1 - 900);
+    G.add(outerLand);
+    {
+      const n = low ? 22 : 40;
+      const ring = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), std('#788f78', 1), n);
+      const rm = new THREE.Matrix4(),
+        rq = new THREE.Quaternion(),
+        rs = new THREE.Vector3(),
+        rp = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2 + Math.sin(i * 7.3) * 0.08;
+        const rad = 520 + ((i * 53) % 7) * 45;
+        const ry = 40 + ((i * 31) % 9) * 11;
+        rs.set(110 + ((i * 17) % 5) * 28, ry, 90 + ((i * 13) % 4) * 25);
+        rp.set(Math.sin(ang) * rad, -ry * 0.4, facadeZ + Math.cos(ang) * rad);
+        rm.compose(rp, rq, rs);
+        ring.setMatrixAt(i, rm);
+      }
+      ring.frustumCulled = false;
+      G.add(ring);
+    }
     const promZ0 = z1,
       promZ1 = z1 + 3.6;
     // Promenade aus Naturstein (Foto-Textur, Kacheln in Welt-Metern)
@@ -260,6 +283,10 @@ export class Seaside {
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(0, -0.7, promZ1 + 100);
     G.add(sea);
+    // Meer bis zum Horizont (Dunst verschluckt den Rand)
+    const farSea = new THREE.Mesh(new THREE.PlaneGeometry(3400, 1800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f6f98', roughness: 0.4 }));
+    farSea.position.set(0, -0.74, promZ1 + 900);
+    G.add(farSea);
 
     // ---------- gegenüberliegendes Ufer: 3D-Hang mit Häusern, Moschee, Bäumen
     this.shore3d = new Shore3D(0, z1, -0.7, low, { r0: 64, r1: 100, span: 0.95 });

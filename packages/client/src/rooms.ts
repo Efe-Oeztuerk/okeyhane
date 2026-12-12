@@ -27,6 +27,8 @@ export interface RoomTheme {
   outside?: 'sea';
   /** Außenwelt ohne Gebäude: Kahvehane (Wände, Theke, Vorgarten) wird ausgeblendet */
   outdoor?: boolean;
+  /** Chill-Plätze (Sofas, Liegen): sitzen ohne Okey-Tisch; f = Blickrichtung, y = Sitzhöhe */
+  spots?: { x: number; z: number; fx: number; fz: number; y: number }[];
   /** zusätzliche Hindernisse beim Laufen */
   obstacles?: { x: number; z: number; r: number }[];
   /** offener Himmel (keine Decke) */
@@ -897,6 +899,7 @@ export function buildRoomTheme(
         openSky: true,
         outside: 'sea',
         obstacles: b.obstacles,
+        spots: b.spots,
         lampColor: '#ffd9a0',
         lampMul: 0.4,
         furniture: { table: '#9a7048', chair: '#4a6a42', seat: '#c9a46a' },
