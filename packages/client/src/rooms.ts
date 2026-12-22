@@ -30,6 +30,8 @@ export interface RoomTheme {
   outdoor?: boolean;
   /** Chill-Plätze (Sofas, Liegen): sitzen ohne Okey-Tisch; f = Blickrichtung, y = Sitzhöhe */
   spots?: { x: number; z: number; fx: number; fz: number; y: number }[];
+  /** freies Laufen im Gelände (Dorf): Boden-Höhe (null = außerhalb) und Gebäude/Zäune */
+  walk?: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   /** zusätzliche Hindernisse beim Laufen */
   obstacles?: { x: number; z: number; r: number }[];
   /** offener Himmel (keine Decke) */
@@ -901,6 +903,7 @@ export function buildRoomTheme(
         outside: 'village',
         obstacles: b.obstacles,
         spots: b.spots,
+        walk: b.walk,
         lampColor: '#ffd9a0',
         lampMul: 0.4,
         furniture: { table: '#8a6440', chair: '#4a5a3a', seat: '#c9a46a' },

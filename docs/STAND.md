@@ -111,6 +111,7 @@ Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen
 - `RoomTheme.spots`: Chill-Plätze (Bahçe: Sofa, 2 Sessel, 2 Pool-Liegen) als Lounge-Keys `r0…`; Server erlaubt `/^(tv[01]|c[0-3]|r\d{1,2})$/`. Man sitzt dort nur, ohne Okey-Tisch.
 
 ## Welt „Toraman · Belediye altı“ (`room_toraman`)
-- Eigenes Dorfmodell (Büyük Toraman) als GLB: `public/models/toraman.glb` (Ultra, mit Foto-Texturen, 11 MB) und `toraman_lite.glb` (alle anderen Stufen, ohne Texturen, 2,6 MB; erzeugt mit @gltf-transform, Texturen durch Durchschnittsfarbe ersetzt).
-- `toraman.ts`: Platz (gepflastert, Böschung, Mauer, Laternen, 2 Bänke als Chill-Plätze) unterhalb des Rathauses; der Platzbereich wird beim Laden aus dem Modell freigeräumt (Häuser/Zäune/Bäume), Gelände-Höhe wird ausgeglichen. Außen: Fernland, Hügelring, Dunst (`outside: 'village'`).
-- Shop-Eintrag `room_toraman` (Mock-Katalog 600000 Coins, Level 7). **In Supabase `okey_shop` muss der Eintrag noch angelegt werden:** `insert into okey_shop (item, kind, price, min_level, sort) values ('room_toraman','room',600000,7,<sort>);`
+- Eigenes Dorfmodell (Büyük Toraman): `public/models/toraman.glb` (Mobil-Fassung des Entwicklers, 4,9 MB, Farb-Texturen, ab Stufe „hoch“) und `toraman_lite.glb` (darunter, ohne Texturen, mit @gltf-transform erzeugt). Normal-Maps werden beim Laden entfernt (auf einem iPhone waren Wände mit Normal-Map schwarz).
+- `toraman.ts`: Spielplatz (gepflastert, Laternen, 2 Bänke als Chill-Plätze) südlich des Rathauses; Platz liegt auf Höhe 0, ein 6 m breiter Übergang gleicht den Hang aus. Häuser/Zäune/Bäume im Platzbereich werden beim Laden entfernt.
+- Man kann das ganze Dorf ablaufen: `RoomTheme.walk` (Bodenhöhe per Raycast mit Cache, Begehbarkeitsraster 0,5 m aus Häusern, Mauern, Masten, Autos, Baumstämmen). `scene.ts`: `collide` nutzt `walk`, Kamera/Figuren folgen der Höhe (`gy`). Außen: Fernland, Hügelring, Dunst.
+- Shop: `room_toraman` (600000 Coins, Level 7) – auch in Supabase `okey_shop` eingetragen.

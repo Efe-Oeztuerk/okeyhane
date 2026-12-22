@@ -184,6 +184,11 @@ export class World {
   // Bewegung
   seated: number | null = null;
   private walkPos = new THREE.Vector3(0, 1.6, ROOM.d / 2 - 1.2);
+  /** Bodenhöhe unter dem Spieler (Dorf-Welt mit Hängen), geglättet */
+  private gy = 0;
+  private groundAt(x: number, z: number): number {
+    return this.theme?.walk?.ground(x, z) ?? 0;
+  }
   private yaw = 0;
   private pitch = -0.1;
   private keys = new Set<string>();
@@ -2091,6 +2096,7 @@ export class World {
       const k = 1 - Math.exp(-dt * 8);
       p.x += dx * k;
       p.z += dz * k;
+      p.y += (0.72 + this.groundAt(p.x, p.z) - p.y) * k;
       w.av.root.rotation.y = w.yaw + Math.PI;
       w.av.setWalking(d > 0.03 ? Math.min(1.5, d * 6) : 0);
       w.av.update(dt);
@@ -2495,6 +2501,31 @@ export class World {
   /** Kollision: Wände, Tür, Tische, Theke */
   private collide(prev: THREE.Vector3) {
     const p = this.walkPos;
+    const wk = this.theme?.walk;
+    if (wk) {
+      // begehbares Dorf: Tische/Hindernisse wie im Garten, sonst Gelände + Gebäude
+      const ok = (x: number, z: number) => wk.ground(x, z) !== null && !wk.blocked(x, z);
+      if (!ok(p.x, p.z)) {
+        if (ok(p.x, prev.z)) p.z = prev.z;
+        else if (ok(prev.x, p.z)) p.x = prev.x;
+        else {
+          p.x = prev.x;
+          p.z = prev.z;
+        }
+      }
+      const round3 = (cx: number, cz: number, r: number) => {
+        const dx = p.x - cx;
+        const dz = p.z - cz;
+        const d = Math.hypot(dx, dz);
+        if (d < r && d > 1e-4) {
+          p.x = cx + (dx / d) * r;
+          p.z = cz + (dz / d) * r;
+        }
+      };
+      for (const sp of SPOTS) round3(sp.x, sp.z, 1.3);
+      for (const o of this.theme!.obstacles ?? []) round3(o.x, o.z, o.r);
+      return;
+    }
     if (this.theme?.outdoor) {
       // offener Garten: nur Gartengrenzen (Mauern links/rechts, Terrasse, Geländer zum Meer)
       p.x = Math.max(-12.6, Math.min(12.6, p.x));
@@ -3524,26 +3555,28 @@ export class World {
       this.walkPos.addScaledVector(fwd, speed * my).addScaledVector(right, speed * mx);
       this.collide(prev);
       const moved = Math.hypot(this.walkPos.x - prev.x, this.walkPos.z - prev.z) / Math.max(dt, 1e-4);
-      this.walkPos.y = 1.6 + Math.sin(t * 8) * (moved > 0.2 ? 0.015 : 0);
+      this.gy += (this.groundAt(this.walkPos.x, this.walkPos.z) - this.gy) * Math.min(1, dt * 10);
+      const gy = this.gy;
+      this.walkPos.y = 1.6 + gy + Math.sin(t * 8) * (moved > 0.2 ? 0.015 : 0);
       const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       // eigene Figur (nur in der 3rd-Person-Ansicht sichtbar)
       const me = this.selfAvatar;
       if (me) {
         me.root.visible = !!this.third;
-        me.root.position.set(this.walkPos.x, 0.72, this.walkPos.z);
+        me.root.position.set(this.walkPos.x, 0.72 + gy, this.walkPos.z);
         facing(me.root, -fwd.x, -fwd.z);
         me.setWalking(moved);
         me.update(dt);
       }
       if (this.third) {
-        const head = new THREE.Vector3(this.walkPos.x, 1.55, this.walkPos.z);
+        const head = new THREE.Vector3(this.walkPos.x, 1.55 + gy, this.walkPos.z);
         const focus = head.clone();
         if (this.third === 'emote') {
           // Salto: tiefer und weiter weg; die Kamera bleibt stehen und schaut der Figur nach
-          head.y = 0.95;
-          focus.set(head.x, 0.95, head.z);
+          head.y = 0.95 + gy;
+          focus.set(head.x, 0.95 + gy, head.z);
           const fp = this.selfAvatar?.focusPoint(new THREE.Vector3());
-          if (fp) focus.set(fp.x, Math.max(0.7, fp.y), fp.z);
+          if (fp) focus.set(fp.x, Math.max(0.7 + gy, fp.y), fp.z);
         }
         const camPos =
           this.third === 'emote'
