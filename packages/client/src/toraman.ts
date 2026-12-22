@@ -478,8 +478,6 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
           mesh.material = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
             const c = (m as THREE.MeshStandardMaterial).clone();
             c.side = THREE.DoubleSide;
-            // Gelände grüner/erdiger als das reine Texturmittel
-            if (mesh.parent?.name === 'Terrain_Mesh' || mesh.name === 'Terrain_Mesh') c.color.lerp(new THREE.Color('#8a8f58'), 0.5);
             return c;
           });
           if ((mesh.material as THREE.Material[]).length === 1) mesh.material = (mesh.material as THREE.Material[])[0];
