@@ -501,7 +501,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
     spots,
     tvs: tvLayout,
     tables: TABLES,
-    npcTables: [{ x: -7.6, z: 5.3 }, { x: -7.6, z: 22.4 }, null, null],
+    npcTables: [null, null, null, null],
     walk,
     setMode(mode) {
       for (const l of lights) l.intensity = mode === 'night' ? 14 : mode === 'evening' ? 8 : 4;
