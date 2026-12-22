@@ -1550,6 +1550,7 @@ export class World {
   private roomNow = 'classic';
   private classicMats: { floor: THREE.Material; wall: THREE.Material; ceil: THREE.Material } | null = null;
   private tvBase: { pos: THREE.Vector3; w: number } | null = null;
+  private tvHome: { pos: THREE.Vector3; rotY: number }[] = [];
   /** Kahvehane des Tischbesitzers (room_eski/gece/modern/bogaz/deluxe oder klassisch) */
   setRoom(room: string | null) {
     const want = room && ROOM_IDS.includes(room as any) ? room : 'classic';
@@ -1607,6 +1608,8 @@ export class World {
         c.flag.rotation.y = 0;
       }
     }
+    // Fernseher: Standardplätze merken, Welten wie Toraman hängen sie an eigene Wände
+    if (!this.tvHome.length) this.tvHome = this.tvs.map((x) => ({ pos: x.pos.clone(), rotY: x.rotY }));
     if (c.clock) c.clock.position.x = th?.giantTv ? 0.75 : 0.2;
     // Haupt-Fernseher wird zum Riesenbildschirm
     const tv = this.tvs[0];
@@ -1624,6 +1627,19 @@ export class World {
       tv.w = nw;
       tv.h = (nw * 9) / 16;
     }
+    this.tvs.forEach((tv, i) => {
+      const home = this.tvHome[i];
+      const lay = th?.tvs?.[i];
+      if (!home || (!lay && i === 0)) return;
+      const p = lay?.pos ?? home.pos;
+      const r = lay?.rotY ?? home.rotY;
+      tv.pos.copy(p);
+      tv.group.position.copy(p);
+      tv.css.position.copy(p);
+      tv.rotY = r;
+      tv.group.rotation.y = r;
+      tv.css.rotation.y = r;
+    });
     for (const l of c.lampLights) l.color.set(th?.lampColor ?? '#ffcf8a');
     if (c.ceil) c.ceil.visible = !th?.openSky;
     // Möbel passend zur Welt

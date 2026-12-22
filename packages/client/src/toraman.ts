@@ -1,27 +1,24 @@
 // Welt „Toraman · Belediye altı“: Dorfausschnitt (eigenes Modell des Spielentwicklers, public/models/toraman*.glb).
-// Die Spieltische stehen auf einem gepflasterten Platz unterhalb des Rathauses (Belediye).
+// Die Spieltische stehen in der Halle im Erdgeschoss des Rathauses (Belediye binası); das ganze Dorf drum herum ist begehbar.
 // Ultra lädt das Modell mit Foto-Texturen (toraman.glb), alle anderen Stufen die texturlose Fassung (toraman_lite.glb).
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GFX } from './graphics.ts';
-import { pbr, boxUV } from './pbr.ts';
 
 type TvSpot = { pos: THREE.Vector3; rotY: number; w: number; h: number };
 type Spot = { x: number; z: number; fx: number; fz: number; y: number };
 
-/** Mittelpunkt des Spielplatzes im Dorfmodell: Platz zwischen Rathaus (Belediye, im Westen), Moschee (Norden) und Markt */
-const CEN = { x: -82.5, z: -49.3 };
-/** das Modell wird um 90° gedreht, damit das Rathaus hinter den Tischen (Norden) steht */
-const YAW = 1.976;
-/** Platz in Raum-Koordinaten */
-const PAD = { x0: -14, x1: 14, z0: -6.667, z1: 10.667 };
-/** Breite des Übergangs vom Platz ins Gelände */
-const RING = 6;
+/** Drehung des Dorfmodells: Hallenachse (Rathaus-Erdgeschoss) wird zur Raum-X-Achse (21°) */
+const YAW = (21 * Math.PI) / 180;
+/** Verschiebung: Halle (Modell u −79,5…−68,5 / v −30…−1,4) → Raum x −4,4…6,6 / z −5,6…23 */
+const SHIFT = { x: 75.1, z: 24.4 };
+/** Tisch-Bereich der Halle (Raum-Koordinaten): Möbel des Modells werden dort entfernt */
+const HALL = { x0: -4.6, x1: 6.8, z0: -3.2, z1: 10.2 };
+/** Eingangstür der Halle in der Westfassade (Raum-Koordinaten) */
+const DOOR = { x0: -6.5, x1: -3.0, z0: 8.05, z1: 9.5 };
 /** Raster der Begehbarkeit (Meter) */
 const CELL = 0.5;
-/** Meshes, aus denen der Platzbereich freigeräumt wird (Häuser, Zäune, Autos, Schilder …) */
-const CLEAR = new Set(['Haeuser', 'Moscheen', 'Orte', 'Mauern_Masten', 'Autos', 'Tafeln', 'Strassenschilder', 'Hausnummern', 'Laubbaum_A', 'Laubbaum_B', 'Laubbaum_C', 'Tanne', 'Busch', 'Weide']);
 /** Meshes, die beim Laufen im Weg stehen (Gebäude, Mauern, Masten, Autos) */
 const SOLID = new Set(['Haeuser', 'Moscheen', 'Orte', 'Mauern_Masten', 'Autos', 'Strassenschilder']);
 
@@ -31,18 +28,15 @@ export interface ToramanWorld {
   group: THREE.Group;
   obstacles: { x: number; z: number; r: number }[];
   spots: Spot[];
+  /** Fernseher an den Hallenwänden (gleiche Reihenfolge wie die Fernseher der Szene) */
+  tvs: { pos: THREE.Vector3; rotY: number }[];
   /** begehbares Dorf: Höhe unter den Füßen (null = außerhalb) und Hindernisse */
   walk: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   setMode(mode: 'day' | 'evening' | 'night'): void;
   update(dt: number, t: number): void;
 }
 
-const smooth = (t: number) => {
-  t = Math.max(0, Math.min(1, t));
-  return t * t * (3 - 2 * t);
-};
-
-export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
+export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
   const group = new THREE.Group();
   const obstacles: { x: number; z: number; r: number }[] = [];
   const spots: Spot[] = [];
@@ -71,112 +65,32 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
     group.add(ring);
   }
 
-  // ---------- Platz: gepflasterte Fläche (der Übergang ins Gelände entsteht nach dem Laden)
-  const w = PAD.x1 - PAD.x0,
-    d = PAD.z1 - PAD.z0,
-    cx = (PAD.x0 + PAD.x1) / 2,
-    cz = (PAD.z0 + PAD.z1) / 2;
-  const topGeo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
-  const top = new THREE.Mesh(boxUV(topGeo, 2.4, new THREE.Vector3(cx, 0, cz)), pbr('cobblestone_floor_01', { tint: '#d9d0bf' }));
-  top.position.set(cx, 0.02, cz);
-  top.receiveShadow = true;
-  group.add(top);
-
-  // ---------- Laternen (Mast + Glas), abends/nachts hell
-  const iron = std({ color: '#26282b', metalness: 0.5, roughness: 0.5 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#ffe6b0', emissive: '#ffb84a', emissiveIntensity: 0.2, transparent: true, opacity: 0.92 });
-  const lampPts: [number, number][] = [
-    [-13, -7],
-    [13, -7],
-    [-13, 9.4],
-    [13, 9.4],
-    [0, -7],
-    [0, 9.6],
-  ];
+  // ---------- Hallenlicht (abends/nachts), nur auf stärkeren Geräten
   const lights: THREE.PointLight[] = [];
-  for (const [x, z] of lampPts) {
-    const l = new THREE.Group();
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 8), iron);
-    post.position.y = 1.6;
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.3), glass);
-    lamp.position.y = 3.35;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.2, 4), iron);
-    cap.position.y = 3.66;
-    cap.rotation.y = Math.PI / 4;
-    l.add(post, lamp, cap);
-    l.position.set(x, 0, z);
-    group.add(l);
-    obstacles.push({ x, z, r: 0.3 });
-  }
   if (!low) {
-    for (const [x, z] of [[-9, 2], [9, 2]]) {
-      const pl = new THREE.PointLight('#ffcf8a', 0, 26, 1.6);
-      pl.position.set(x, 3.4, z);
+    for (const [x, z] of [[1.1, 0.5], [1.1, 7.5]]) {
+      const pl = new THREE.PointLight('#ffcf8a', 0, 14, 1.6);
+      pl.position.set(x, 2.9, z);
       group.add(pl);
       lights.push(pl);
     }
   }
 
-  // ---------- Holzbänke am Westrand: Chill-Plätze (nur sitzen, kein Okey)
-  const wood = std({ color: '#7a5230', roughness: 0.85 });
-  const bench = (x: number, z: number) => {
-    const b = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.7), wood);
-    seat.position.y = 0.44;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 1.7), wood);
-    back.position.set(-0.22, 0.72, 0);
-    back.rotation.z = 0.12;
-    for (const sz of [-0.7, 0.7]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.06), iron);
-      leg.position.set(0, 0.22, sz);
-      b.add(leg);
-    }
-    b.add(seat, back);
-    b.position.set(x, 0, z);
-    group.add(b);
-    obstacles.push({ x, z, r: 0.95 });
-    spots.push({ x: x + 0.02, z: z - 0.42, fx: 1, fz: 0, y: 0.47 }, { x: x + 0.02, z: z + 0.42, fx: 1, fz: 0, y: 0.47 });
-  };
-  bench(-12.3, -1.2);
-  bench(-12.3, 2.4);
-
-  // ---------- Fernseher: Holzwand mit Pfosten hinter jedem Bildschirm
-  const tvWood = std({ color: '#5a3a22', roughness: 0.8 });
-  for (const t of tvs) {
-    const wall = new THREE.Group();
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.5, t.h + 0.5, 0.08), tvWood);
-    panel.position.z = -0.06;
-    wall.add(panel);
-    for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, t.pos.y + t.h / 2 + 0.25, 0.1), tvWood);
-      post.position.set(sx * (t.w / 2 + 0.2), -(t.pos.y - (t.pos.y + t.h / 2 + 0.25) / 2), -0.1);
-      wall.add(post);
-    }
-    const roofT = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.8, 0.06, 0.45), tvWood);
-    roofT.position.set(0, t.h / 2 + 0.28, 0.12);
-    wall.add(roofT);
-    wall.position.copy(t.pos);
-    wall.rotation.y = t.rotY;
-    group.add(wall);
-  }
+  // ---------- Fernseher an den Wänden der Halle
+  const tvLayout = [
+    { pos: new THREE.Vector3(0.6, 2.25, -5.25), rotY: 0 },
+    { pos: new THREE.Vector3(-4.25, 2.2, 0.75), rotY: Math.PI / 2 },
+    { pos: new THREE.Vector3(-4.25, 2.2, 6.6), rotY: Math.PI / 2 },
+    { pos: new THREE.Vector3(6.45, 2.2, -2.2), rotY: -Math.PI / 2 },
+  ];
 
   // ---------- begehbar: Höhe + Hindernisse (füllen sich nach dem Laden)
-  const rx0 = PAD.x0 - RING,
-    rx1 = PAD.x1 + RING,
-    rz0 = PAD.z0 - RING,
-    rz1 = PAD.z1 + RING;
-  const NX = Math.round((rx1 - rx0) / (RING / 6)),
-    NZ = Math.round((rz1 - rz0) / (RING / 6));
-  const sx = (rx1 - rx0) / NX,
-    sz = (rz1 - rz0) / NZ;
-  const vy = new Float32Array((NX + 1) * (NZ + 1));
   let ready = false;
   const gcache = new Map<number, number | null>();
   const groundMeshes: THREE.Mesh[] = [];
   const rcast = new THREE.Raycaster();
   const rayDown = new THREE.Vector3(0, -1, 0);
   const rayO = new THREE.Vector3();
-  const inPad = (x: number, z: number) => x >= PAD.x0 && x <= PAD.x1 && z >= PAD.z0 && z <= PAD.z1;
   const rayGround = (x: number, z: number): number | null => {
     const key = Math.round(x * 2) * 100003 + Math.round(z * 2);
     const c = gcache.get(key);
@@ -187,16 +101,6 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
     const y = h ? h.point.y : null;
     gcache.set(key, y);
     return y;
-  };
-  const ringY = (x: number, z: number) => {
-    const fx = Math.max(0, Math.min(NX - 1e-6, (x - rx0) / sx)),
-      fz = Math.max(0, Math.min(NZ - 1e-6, (z - rz0) / sz));
-    const ix = Math.floor(fx),
-      iz = Math.floor(fz),
-      ax = fx - ix,
-      az = fz - iz;
-    const i = iz * (NX + 1) + ix;
-    return (vy[i] * (1 - ax) + vy[i + 1] * ax) * (1 - az) + (vy[i + NX + 1] * (1 - ax) + vy[i + NX + 2] * ax) * az;
   };
   // Begehbarkeitsraster (Raum-Koordinaten), 1 = blockiert
   let occ: Uint8Array | null = null;
@@ -215,13 +119,10 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
   };
   const walk = {
     ground(x: number, z: number): number | null {
-      if (inPad(x, z)) return 0.02;
-      if (!ready) return null;
-      if (x > rx0 && x < rx1 && z > rz0 && z < rz1) return ringY(x, z);
-      return rayGround(x, z);
+      return ready ? rayGround(x, z) : 0.02;
     },
     blocked(x: number, z: number): boolean {
-      if (!occ || inPad(x, z)) return false;
+      if (!occ) return false;
       const r = 0.28;
       for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
         const ix = Math.floor((x + dx - gx0) / CELL),
@@ -240,7 +141,7 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
     (gltf) => {
       const root = gltf.scene;
       root.updateMatrixWorld(true);
-      // robust auf allen Geräten: keine Normal-Maps, nicht metallisch
+      // robust auf allen Geräten: keine Normal-Maps, nicht metallisch, Wände von beiden Seiten sichtbar
       root.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -256,112 +157,50 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
         for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name && !/^mesh_|^Scene$|^root$/.test(p.name)) return p.name;
         return '';
       };
-      // Mittlere Hanghöhe im Platzbereich → Platz liegt auf Höhe 0
-      const rc = new THREE.Raycaster();
-      const ground: THREE.Object3D[] = [];
+      const matName = (o: THREE.Mesh) => ((Array.isArray(o.material) ? o.material[0] : o.material) as THREE.Material).name;
+      // Boden: Gelände, Straßen und alle Pflaster-Flächen (auch der Hallenboden)
+      const ground: THREE.Mesh[] = [];
       root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
         const n = ownerName(o);
-        if ((n === 'Terrain_Mesh' || n === 'Strassen') && (o as THREE.Mesh).isMesh) ground.push(o);
+        if (n === 'Terrain_Mesh' || n === 'Strassen' || (n === 'Orte' && matName(mesh) === 'Pflaster')) ground.push(mesh);
       });
-      // Verschiebung so, dass CEN (Modell) in der Platzmitte (Raum) liegt
-      const pxz = {
-        x: -(CEN.x * Math.cos(YAW) + CEN.z * Math.sin(YAW)),
-        z: (PAD.z0 + PAD.z1) / 2 - (-CEN.x * Math.sin(YAW) + CEN.z * Math.cos(YAW)),
-      };
-      let sum = 0,
-        cnt = 0;
-      for (let x = PAD.x0; x <= PAD.x1; x += 3)
-        for (let z = PAD.z0; z <= PAD.z1; z += 3) {
-          // Raum-Punkt → Modell-Punkt (Umkehrung von Drehung + Verschiebung)
-          const qx = x - pxz.x,
-            qz = z - pxz.z;
-          rc.set(new THREE.Vector3(qx * Math.cos(YAW) - qz * Math.sin(YAW), 300, qx * Math.sin(YAW) + qz * Math.cos(YAW)), new THREE.Vector3(0, -1, 0));
-          const h = rc.intersectObjects(ground, false)[0];
-          if (h) {
-            sum += h.point.y;
-            cnt++;
-          }
-        }
-      const H = cnt ? sum / cnt : 5;
       village.add(root);
       village.rotation.y = YAW;
-      village.position.set(pxz.x, -H, pxz.z);
+      village.position.set(SHIFT.x, 0, SHIFT.z);
+      village.updateMatrixWorld(true);
+      // Hallenboden = Höhe 0 (Tische und Stühle stehen auf y 0)
+      groundMeshes.push(...ground);
+      const hit = (() => {
+        rcast.set(new THREE.Vector3(1.1, 300, 4), rayDown);
+        return rcast.intersectObjects(groundMeshes, false)[0];
+      })();
+      const H = hit ? hit.point.y : 8.15;
+      village.position.y = -H;
       village.updateMatrixWorld(true);
       outer.position.y = -H + 1.5;
-      for (const g of ground) groundMeshes.push(g as THREE.Mesh);
 
-      // Gelände-Höhen rund um den Platz (Raum-Koordinaten) vor dem Freiräumen messen
-      const tr = new Float32Array((NX + 1) * (NZ + 1));
-      for (let j = 0; j <= NZ; j++)
-        for (let i = 0; i <= NX; i++) {
-          rayO.set(rx0 + i * sx, 300, rz0 + j * sz);
-          rcast.set(rayO, rayDown);
-          const h = rcast.intersectObjects(groundMeshes, false)[0];
-          tr[j * (NX + 1) + i] = h ? h.point.y : 0;
-        }
-      // Übergang: am Platz 0, außen = Gelände
-      for (let j = 0; j <= NZ; j++)
-        for (let i = 0; i <= NX; i++) {
-          const x = rx0 + i * sx,
-            z = rz0 + j * sz;
-          const dd = Math.hypot(Math.max(0, PAD.x0 - x, x - PAD.x1), Math.max(0, PAD.z0 - z, z - PAD.z1));
-          const k = smooth(dd / RING);
-          vy[j * (NX + 1) + i] = k * (tr[j * (NX + 1) + i] + 0.06) + (1 - k) * 0.02;
-        }
-      {
-        const pos: number[] = [],
-          col: number[] = [],
-          idx: number[] = [];
-        const c0 = new THREE.Color('#8d8f5c');
-        for (let j = 0; j <= NZ; j++)
-          for (let i = 0; i <= NX; i++) {
-            pos.push(rx0 + i * sx, vy[j * (NX + 1) + i], rz0 + j * sz);
-            const v = 0.92 + 0.08 * Math.sin(i * 1.7 + j * 2.3);
-            col.push(c0.r * v, c0.g * v, c0.b * v);
-          }
-        for (let j = 0; j < NZ; j++)
-          for (let i = 0; i < NX; i++) {
-            const xa = rx0 + i * sx,
-              za = rz0 + j * sz;
-            if (xa >= PAD.x0 - 1e-3 && xa + sx <= PAD.x1 + 1e-3 && za >= PAD.z0 - 1e-3 && za + sz <= PAD.z1 + 1e-3) continue;
-            const a = j * (NX + 1) + i;
-            idx.push(a, a + NX + 1, a + 1, a + 1, a + NX + 1, a + NX + 2);
-          }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        g.setIndex(idx);
-        g.computeVertexNormals();
-        const rm = new THREE.Mesh(g, std({ vertexColors: true, roughness: 1 }));
-        rm.receiveShadow = true;
-        group.add(rm);
-      }
-
-      // Platzbereich freiräumen: Häuser/Zäune/Bäume sowie Gelände unter dem Übergang
-      const clearBox = (pad: number, north = pad) => {
-        const x0 = PAD.x0 - pad,
-          x1 = PAD.x1 + pad,
-          z0 = PAD.z0 - north,
-          z1 = PAD.z1 + pad;
-        return (x: number, z: number) => x > x0 && x < x1 && z > z0 && z < z1;
-      };
-      const inBuild = clearBox(4, 0.2);
-      const inGround = clearBox(RING - 2, 0.2);
-      const v = new THREE.Vector3();
-      const strip = (mesh: THREE.Mesh, inside: (x: number, z: number) => boolean) => {
+      // Möbel der Halle im Tischbereich entfernen (kleine Dreiecke knapp über dem Boden)
+      const inHall = (x: number, z: number) => x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1;
+      const a = new THREE.Vector3(),
+        b = new THREE.Vector3(),
+        c = new THREE.Vector3();
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || ownerName(o) !== 'Orte') return;
         const geo = mesh.geometry;
         const pos = geo.attributes.position;
         const index = geo.index;
         if (!index) return;
         const keep: number[] = [];
-        const a = new THREE.Vector3(),
-          b = new THREE.Vector3(),
-          c = new THREE.Vector3();
         for (let i = 0; i < index.count; i += 3) {
           a.fromBufferAttribute(pos, index.getX(i)).applyMatrix4(mesh.matrixWorld);
           b.fromBufferAttribute(pos, index.getX(i + 1)).applyMatrix4(mesh.matrixWorld);
           c.fromBufferAttribute(pos, index.getX(i + 2)).applyMatrix4(mesh.matrixWorld);
-          if (inside((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3)) continue;
+          const cy = (a.y + b.y + c.y) / 3;
+          const small = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) < 1.3;
+          if (small && cy > 0.04 && cy < 1.5 && inHall((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3)) continue;
           keep.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
         }
         if (keep.length !== index.count) {
@@ -369,28 +208,6 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
           geo.clearGroups();
           geo.computeBoundingSphere();
         }
-      };
-      const trees: THREE.Vector3[] = [];
-      root.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const nm = ownerName(o);
-        const inst = o as THREE.InstancedMesh;
-        if (inst.isInstancedMesh) {
-          const m = new THREE.Matrix4(),
-            zero = new THREE.Matrix4().makeScale(0, 0, 0);
-          for (let i = 0; i < inst.count; i++) {
-            inst.getMatrixAt(i, m);
-            v.setFromMatrixPosition(m).applyMatrix4(inst.matrixWorld);
-            if (inBuild(v.x, v.z)) inst.setMatrixAt(i, zero);
-            else if (!/Busch/.test(nm)) trees.push(v.clone());
-          }
-          inst.instanceMatrix.needsUpdate = true;
-          inst.frustumCulled = false;
-          return;
-        }
-        if (CLEAR.has(nm)) strip(mesh, inBuild);
-        else if (nm === 'Terrain_Mesh' || nm === 'Strassen') strip(mesh, inGround);
       });
       gcache.clear();
       ready = true;
@@ -405,11 +222,64 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
       const A = new THREE.Vector3(),
         B = new THREE.Vector3(),
         C = new THREE.Vector3(),
-        N = new THREE.Vector3();
+        N = new THREE.Vector3(),
+        v = new THREE.Vector3();
+      // Höhe des begehbaren Bodens je Rasterzelle (Gelände, Straßen, Pflaster, Hallenboden)
+      const gyArr = new Float32Array(gw * gh).fill(-1e9);
+      for (const gm of ground) {
+        const geo = gm.geometry;
+        const pos = geo.attributes.position;
+        const index = geo.index;
+        if (!index) continue;
+        gm.updateMatrixWorld(true);
+        for (let i = 0; i < index.count; i += 3) {
+          A.fromBufferAttribute(pos, index.getX(i)).applyMatrix4(gm.matrixWorld);
+          B.fromBufferAttribute(pos, index.getX(i + 1)).applyMatrix4(gm.matrixWorld);
+          C.fromBufferAttribute(pos, index.getX(i + 2)).applyMatrix4(gm.matrixWorld);
+          const den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+          if (Math.abs(den) < 1e-6) continue;
+          const minx = Math.min(A.x, B.x, C.x),
+            maxx = Math.max(A.x, B.x, C.x),
+            minz = Math.min(A.z, B.z, C.z),
+            maxz = Math.max(A.z, B.z, C.z);
+          for (let x = minx; x <= maxx + CELL * 0.5; x += CELL * 0.5)
+            for (let z = minz; z <= maxz + CELL * 0.5; z += CELL * 0.5) {
+              const l1 = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / den;
+              const l2 = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / den;
+              const l3 = 1 - l1 - l2;
+              if (l1 < -0.05 || l2 < -0.05 || l3 < -0.05) continue;
+              const ix = Math.floor((x - gx0) / CELL),
+                iz = Math.floor((z - gz0) / CELL);
+              if (ix < 0 || iz < 0 || ix >= gw || iz >= gh) continue;
+              const y = l1 * A.y + l2 * B.y + l3 * C.y;
+              const k = iz * gw + ix;
+              if (y > gyArr[k]) gyArr[k] = y;
+            }
+        }
+      }
+      const groundAt = (x: number, z: number) => {
+        const ix = Math.floor((x - gx0) / CELL),
+          iz = Math.floor((z - gz0) / CELL);
+        return ix >= 0 && iz >= 0 && ix < gw && iz < gh ? gyArr[iz * gw + ix] : -1e9;
+      };
+      // Decken/Böden der Halle nicht füllen: sie ist begehbar (Wände bleiben als Umriss)
+      const inShell = (x: number, z: number) => x > -9 && x < 6.9 && z > -6.5 && z < 23.5;
+      const trees: THREE.Vector3[] = [];
       root.traverse((o) => {
         const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) return;
+        if (!mesh.isMesh) return;
         const nm = ownerName(o);
+        const inst = o as THREE.InstancedMesh;
+        if (inst.isInstancedMesh) {
+          inst.frustumCulled = false;
+          if (/Busch/.test(nm)) return;
+          const m = new THREE.Matrix4();
+          for (let i = 0; i < inst.count; i++) {
+            inst.getMatrixAt(i, m);
+            trees.push(v.setFromMatrixPosition(m).applyMatrix4(inst.matrixWorld).clone());
+          }
+          return;
+        }
         if (!SOLID.has(nm)) return;
         const fillRoofs = nm === 'Haeuser' || nm === 'Moscheen';
         const geo = mesh.geometry;
@@ -424,11 +294,14 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
           const len = N.length() || 1;
           const ny = Math.abs(N.y) / len;
           if (ny < 0.5) {
+            // nur Flächen, die in Kopfhöhe vom Boden aus im Weg stehen (keine Balkone, Vordächer, Pergola-Balken, Stufen, Bordsteine)
+            const g0 = groundAt((A.x + B.x + C.x) / 3, (A.z + B.z + C.z) / 3);
+            if (g0 > -1e8 && (Math.min(A.y, B.y, C.y) > g0 + 1.9 || Math.max(A.y, B.y, C.y) < g0 + 0.5)) continue;
             // senkrechte Fläche (Wand, Zaun, Mast): Umriss markieren
             markLine(A.x, A.z, B.x, B.z);
             markLine(B.x, B.z, C.x, C.z);
             markLine(C.x, C.z, A.x, A.z);
-          } else if (fillRoofs) {
+          } else if (fillRoofs && !inShell((A.x + B.x + C.x) / 3, (A.z + B.z + C.z) / 3)) {
             // Dach / Boden eines Hauses: Fläche füllen
             const minx = Math.min(A.x, B.x, C.x),
               maxx = Math.max(A.x, B.x, C.x),
@@ -445,11 +318,17 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
           }
         }
       });
+      // Haupteingang der Halle (Doppeltür in der Fassade): Durchgang freihalten, auch wenn die offenen Türflügel im Raster stehen
+      for (let x = DOOR.x0; x <= DOOR.x1; x += CELL * 0.5) for (let z = DOOR.z0; z <= DOOR.z1; z += CELL * 0.5) {
+        const ix = Math.floor((x - gx0) / CELL),
+          iz = Math.floor((z - gz0) / CELL);
+        if (ix >= 0 && iz >= 0 && ix < gw && iz < gh) occ[iz * gw + ix] = 0;
+      }
       for (const t of trees) for (let dx = -0.4; dx <= 0.4; dx += 0.25) for (let dz = -0.4; dz <= 0.4; dz += 0.25) mark(t.x + dx, t.z + dz);
     },
     undefined,
     () => {
-      /* Modell nicht ladbar: Platz bleibt, Außenwelt ist Fernland */
+      /* Modell nicht ladbar: Fernland bleibt */
     },
   );
 
@@ -457,11 +336,10 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
     group,
     obstacles,
     spots,
+    tvs: tvLayout,
     walk,
     setMode(mode) {
-      const lit = mode !== 'day';
-      glass.emissiveIntensity = lit ? (mode === 'night' ? 2.2 : 1.2) : 0.2;
-      for (const l of lights) l.intensity = mode === 'night' ? 14 : mode === 'evening' ? 7 : 0;
+      for (const l of lights) l.intensity = mode === 'night' ? 14 : mode === 'evening' ? 8 : 4;
     },
     update() {},
   };

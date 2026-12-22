@@ -54,9 +54,9 @@ export const SHOP_META: Record<string, Meta> = {
   },
   room_toraman: {
     tr: 'Toraman · Belediye altı',
-    de: 'Toraman · Belediye altı (Dorfplatz)',
-    dTr: 'Anadolu köyü: belediye binasının altındaki meydanda oyna – cami, kiremit çatılı evler, taş sokaklar.',
-    dDe: 'Anatolisches Dorf: Spiel auf dem Platz unterhalb des Rathauses – Moschee, Ziegeldächer, Steingassen.',
+    de: 'Toraman · Belediye altı (Dorfhalle)',
+    dTr: 'Anadolu köyü: belediye binasının altındaki salonda oyna, dışarıda tüm köyü gez – cami, kiremit çatılı evler, taş sokaklar.',
+    dDe: 'Anatolisches Dorf: Spiel in der Halle unter dem Rathaus, draußen das ganze Dorf zum Erkunden – Moschee, Ziegeldächer, Steingassen.',
     swatch: 'linear-gradient(135deg,#8d9363,#c9704f 55%,#d9d0bf)',
   },
   room_bogaz: {

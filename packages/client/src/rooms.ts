@@ -31,6 +31,8 @@ export interface RoomTheme {
   /** Chill-Plätze (Sofas, Liegen): sitzen ohne Okey-Tisch; f = Blickrichtung, y = Sitzhöhe */
   spots?: { x: number; z: number; fx: number; fz: number; y: number }[];
   /** freies Laufen im Gelände (Dorf): Boden-Höhe (null = außerhalb) und Gebäude/Zäune */
+  /** eigene Plätze der Fernseher (Reihenfolge wie in der Szene) */
+  tvs?: { pos: THREE.Vector3; rotY: number }[];
   walk?: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   /** zusätzliche Hindernisse beim Laufen */
   obstacles?: { x: number; z: number; r: number }[];
@@ -903,6 +905,7 @@ export function buildRoomTheme(
         outside: 'village',
         obstacles: b.obstacles,
         spots: b.spots,
+        tvs: b.tvs,
         walk: b.walk,
         lampColor: '#ffd9a0',
         lampMul: 0.4,
