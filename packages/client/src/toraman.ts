@@ -41,6 +41,8 @@ export interface ToramanWorld {
   tvs: { pos: THREE.Vector3; rotY: number }[];
   /** Plätze der Spieltische (Reihenfolge wie `SPOTS`) */
   tables: { x: number; z: number }[];
+  /** Nebentische mit Tavla-Spielern (null = weglassen) */
+  npcTables: ({ x: number; z: number } | null)[];
   /** begehbares Dorf: Höhe unter den Füßen (null = außerhalb) und Hindernisse */
   walk: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   setMode(mode: 'day' | 'evening' | 'night'): void;
@@ -443,6 +445,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
           x1: 0,
           n: nPeople,
           seed: 77,
+          menOnly: true,
           roam: {
             hubs,
             ground: (x, z) => walk.ground(x, z),
@@ -466,6 +469,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
     spots,
     tvs: tvLayout,
     tables: TABLES,
+    npcTables: [{ x: -7.6, z: 5.3 }, { x: -7.6, z: 22.4 }, null, null],
     walk,
     setMode(mode) {
       for (const l of lights) l.intensity = mode === 'night' ? 14 : mode === 'evening' ? 8 : 4;

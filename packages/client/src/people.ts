@@ -29,6 +29,8 @@ export interface CrowdOpts {
   lane?: number;
   /** feste Plätze (x, z, Blickrichtung) – für Angler, Plauderer; ersetzt die Laufbahn */
   spots?: [number, number, number][];
+  /** nur Männer (Dorf) */
+  menOnly?: boolean;
   /** freies Umherlaufen (Dorf): Figuren wandern von Ziel zu Ziel, bleiben stehen und weichen Hindernissen aus */
   roam?: {
     /** Startgebiete (x, z, Radius) */
@@ -127,7 +129,7 @@ export class Crowd {
     const pick = (a: string[]) => a[Math.floor(r() * a.length)];
     for (let i = 0; i < n; i++) {
       const shirt = pick(SHIRT);
-      const woman = r() < 0.42;
+      const woman = !this.o.menOnly && r() < 0.42;
       const old = r() < 0.18;
       const skin = pick(SKIN);
       this.torso.setColorAt(i, c.set(shirt));

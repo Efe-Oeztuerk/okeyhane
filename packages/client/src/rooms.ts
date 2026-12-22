@@ -35,6 +35,8 @@ export interface RoomTheme {
   tvs?: { pos: THREE.Vector3; rotY: number }[];
   /** eigene Plätze der Spieltische (Reihenfolge wie `SPOTS`) */
   tables?: { x: number; z: number }[];
+  /** Plätze der vier Nebentische (null = weglassen) */
+  npcTables?: ({ x: number; z: number } | null)[];
   walk?: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   /** zusätzliche Hindernisse beim Laufen */
   obstacles?: { x: number; z: number; r: number }[];
@@ -909,6 +911,7 @@ export function buildRoomTheme(
         spots: b.spots,
         tvs: b.tvs,
         tables: b.tables,
+        npcTables: b.npcTables,
         walk: b.walk,
         lampColor: '#ffd9a0',
         lampMul: 0.4,

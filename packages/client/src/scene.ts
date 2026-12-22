@@ -137,6 +137,9 @@ export class World {
     return t;
   })();
   private npcs: Avatar3D[] = [];
+  /** die vier Nebentische samt Gästen (Welten mit eigenem Plan verschieben oder verstecken sie) */
+  private npcGroups = [0, 1, 2, 3].map(() => new THREE.Group());
+  private npcHome: { x: number; z: number }[] = [];
   private cayci!: Avatar3D;
   private cayciState = { t: 20, phase: 'idle' as 'idle' | 'go' | 'serve' | 'back', pos: new THREE.Vector3(3.6, 0, -3.2), clearSeat: null as number | null, clearCheck: 30 };
   private fan!: THREE.Object3D;
@@ -1394,38 +1397,41 @@ export class World {
       { x: -5.2, z: ROOM.d / 2 + 1.1 },
     ];
     spots.forEach((sp, ti) => {
+      const grp = this.npcGroups[ti];
+      this.scene.add(grp);
+      this.npcHome[ti] = { x: sp.x, z: sp.z };
       const t = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 24), new THREE.MeshStandardMaterial({ color: '#5b3a22' }));
       t.position.set(sp.x, 0.72, sp.z);
       t.castShadow = true;
-      this.scene.add(t);
+      grp.add(t);
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 0.72), new THREE.MeshStandardMaterial({ color: '#3b2414' }));
       leg.position.set(sp.x, 0.36, sp.z);
-      this.scene.add(leg);
+      grp.add(leg);
       if (ti !== 2 && ti !== 3) {
         // Tavla-Brett
         const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.34), new THREE.MeshStandardMaterial({ color: '#8a5a2a' }));
         board.position.set(sp.x, 0.755, sp.z);
-        this.scene.add(board);
+        grp.add(board);
       } else {
         const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da' }));
         paper.rotation.x = -Math.PI / 2;
         paper.position.set(sp.x, 0.745, sp.z);
-        this.scene.add(paper);
+        grp.add(paper);
       }
-      this.scene.add(this.teaGlassMesh(new THREE.Vector3(sp.x + 0.25, 0.74, sp.z + 0.1)));
+      grp.add(this.teaGlassMesh(new THREE.Vector3(sp.x + 0.25, 0.74, sp.z + 0.1)));
       const n = ti === 2 ? 1 : 2;
       if (ti === 3) {
         // Garten: Backgammon-Spieler mit Kaffee
         const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.34), new THREE.MeshStandardMaterial({ color: '#8a5a2a' }));
         board.position.set(sp.x, 0.755, sp.z);
-        this.scene.add(board);
+        grp.add(board);
       }
       for (let k = 0; k < n; k++) {
         const side = k === 0 ? -1 : 1;
         const chair = this.chair();
         chair.position.set(sp.x + side * 0.65, 0, sp.z);
         facing(chair, side, 0);
-        this.scene.add(chair);
+        grp.add(chair);
         // Grafik „niedrig“: Nebentische ohne Gäste (spart viel Leistung)
         if (LOW) continue;
         // jeder zweite Gast ist eine realistische Figur
@@ -1438,7 +1444,7 @@ export class World {
         facing(a.root, side, 0);
         a.root.scale.setScalar(1);
         a.onSmoke = (p, d, amt) => this.puff(p, d ? 2 : 6, d, amt ?? 0.6);
-        this.scene.add(a.root);
+        grp.add(a.root);
         this.npcs.push(a);
       }
     });
@@ -1649,6 +1655,14 @@ export class World {
       tv.w = nw;
       tv.h = (nw * 9) / 16;
     }
+    // Nebentische (Tavla / Zeitung): Platz der Welt, null = ausgeblendet
+    this.npcGroups.forEach((g, i) => {
+      const hm = this.npcHome[i];
+      if (!hm) return;
+      const to = th?.npcTables ? th.npcTables[i] : hm;
+      g.visible = to !== null;
+      if (to) g.position.set(to.x - hm.x, 0, to.z - hm.z);
+    });
     // Tischplan der Welt (z. B. Terrasse des Rathauses)
     SPOTS.forEach((sp, i) => {
       const hm = this.spotHome[i];
