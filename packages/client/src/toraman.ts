@@ -81,6 +81,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
   // ---------- Hallenlicht (abends/nachts), nur auf stärkeren Geräten
   const lights: THREE.PointLight[] = [];
   let crowd: Crowd | null = null;
+  let farLoaded = false;
   if (!low) {
     for (const [x, z] of [[-7.3, -0.5], [-7.3, 16]]) {
       const pl = new THREE.PointLight('#ffcf8a', 0, 16, 1.6);
@@ -361,7 +362,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
           iz = Math.floor((z - gz0) / CELL);
         if (ix >= 0 && iz >= 0 && ix < gw && iz < gh) occ[iz * gw + ix] = 0;
       }
-      // Geländerand: ein sanft abfallender Saum bis zum Fernland, damit das Dorf nicht an einer Kante endet
+      // Geländerand: ein sanft abfallender Saum bis zum Fernland, damit das Dorf nicht an einer Kante endet (bei Ultra füllt er die Naht zur Fernkulisse)
       {
         const terr = ground.find((g) => ownerName(g) === 'Terrain_Mesh');
         const geo = terr?.geometry;
@@ -415,7 +416,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
             sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
             sg.setIndex(I);
             sg.computeVertexNormals();
-            const skirt = new THREE.Mesh(sg, std({ color: '#8d9363', roughness: 1, side: THREE.DoubleSide }));
+            const skirt = new THREE.Mesh(sg, std({ color: GFX.ultra ? '#9d9a72' : '#8d9363', roughness: 1, side: THREE.DoubleSide }));
             skirt.frustumCulled = false;
             group.add(skirt);
             outer.position.y = farY;
@@ -462,6 +463,37 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
       /* Modell nicht ladbar: Fernland bleibt */
     },
   );
+
+  // ---------- ganzes Büyük Toraman als Fernkulisse (Ultra): vereinfachtes Gesamtmodell ohne den begehbaren Ausschnitt
+  if (GFX.ultra) {
+    new GLTFLoader().load(
+      '/models/toraman_far.glb',
+      (gltf) => {
+        const far = gltf.scene;
+        far.position.set(-189.5, -1516.40283203125, -45);
+        far.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.frustumCulled = (o as THREE.InstancedMesh).isInstancedMesh ? false : true;
+          mesh.material = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
+            const c = (m as THREE.MeshStandardMaterial).clone();
+            c.side = THREE.DoubleSide;
+            // Gelände grüner/erdiger als das reine Texturmittel
+            if (mesh.parent?.name === 'Terrain_Mesh' || mesh.name === 'Terrain_Mesh') c.color.lerp(new THREE.Color('#8a8f58'), 0.5);
+            return c;
+          });
+          if ((mesh.material as THREE.Material[]).length === 1) mesh.material = (mesh.material as THREE.Material[])[0];
+        });
+        village.add(far);
+        farLoaded = true;
+        outer.visible = false;
+      },
+      undefined,
+      () => {
+        /* Fernkulisse nicht ladbar: Saum + Fernland bleiben */
+      },
+    );
+  }
 
   return {
     group,
