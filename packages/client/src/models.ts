@@ -105,6 +105,7 @@ export const CREDITS = [
   { what: 'Boğaz-Ufer, Yalıs, Konak, Bäume, Fähre und türkische Einrichtung (prozedural, eigene Arbeit; nutzt Mint-Haus und Poly-Haven-Texturen von oben)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Emote „Zenci dans“ (Animation zenci_ziplama, Quaternius-Skelett) – inspiriert von einem Tanz-/Akrobatikvideo von @mudriwa_killer_2003', author: 'Eigene Animation von Okeyhane', url: '' },
   { what: 'Himmel „Kloofendal 48d Partly Cloudy (Pure Sky)“ und „Blue Lagoon Night“ (HDRI, CC0) und Gras-Textur „Grass001“ (CC0)', author: 'Poly Haven', url: 'https://polyhaven.com' },
+  { what: 'Welt „Toraman · Belediye altı“ (Dorfausschnitt Büyük Toraman, eigenes Modell)', author: 'Okeyhane (Efe)', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Welten Bahçe, Boğaz, VIP-Salon, Eski, Gece, Modern (prozedural, eigene Arbeit)', author: 'Okeyhane', url: 'https://github.com/Efe-Oeztuerk/okeyhane' },
   { what: 'Vocations and Uniforms (Gäste & Berufsfiguren, CC BY-SA – angepasst)', author: 'itch.io-Asset „Vocations and Uniforms“', url: 'https://itch.io' },
 ];

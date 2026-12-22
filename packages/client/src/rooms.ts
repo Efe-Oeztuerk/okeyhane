@@ -2,6 +2,7 @@
 // Jeder Raum ersetzt Boden/Wände/Decke und bringt eigene Ausstattung mit.
 // Prozedural gebaut (keine Downloads), sparsam: höchstens ein zusätzliches Licht.
 
+import { buildToraman } from './toraman.ts';
 import * as THREE from 'three';
 import { buildDeluxe, buildAquarium } from './deluxe.ts';
 import { woodFloor } from './decor.ts';
@@ -24,7 +25,7 @@ export interface RoomTheme {
   /** Regen draußen */
   rain?: boolean;
   /** Außenwelt: 'sea' = Bosporus-Ufer statt Straße */
-  outside?: 'sea';
+  outside?: 'sea' | 'village';
   /** Außenwelt ohne Gebäude: Kahvehane (Wände, Theke, Vorgarten) wird ausgeblendet */
   outdoor?: boolean;
   /** Chill-Plätze (Sofas, Liegen): sitzen ohne Okey-Tisch; f = Blickrichtung, y = Sitzhöhe */
@@ -871,7 +872,7 @@ function buildBogaz(r: Box, lamps: [number, number][]): RoomTheme {
 }
 
 // =============================================================== Auswahl
-export const ROOM_IDS = ['room_eski', 'room_gece', 'room_modern', 'room_bogaz', 'room_bahce', 'room_deluxe'] as const;
+export const ROOM_IDS = ['room_eski', 'room_gece', 'room_modern', 'room_bogaz', 'room_bahce', 'room_deluxe', 'room_toraman'] as const;
 
 export function buildRoomTheme(
   id: string,
@@ -890,6 +891,23 @@ export function buildRoomTheme(
       return buildModern(r, lamps);
     case 'room_bogaz':
       return buildBogaz(r, lamps);
+    case 'room_toraman': {
+      const b = buildToraman(ext.tvs, low);
+      return {
+        group: b.group,
+        hide: [],
+        outdoor: true,
+        openSky: true,
+        outside: 'village',
+        obstacles: b.obstacles,
+        spots: b.spots,
+        lampColor: '#ffd9a0',
+        lampMul: 0.4,
+        furniture: { table: '#8a6440', chair: '#4a5a3a', seat: '#c9a46a' },
+        update: b.update,
+        setMode: b.setMode,
+      };
+    }
     case 'room_bahce': {
       const b = buildBahce(r, ext.z1, ext.tvs, low);
       return {

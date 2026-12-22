@@ -763,6 +763,7 @@ export class World {
   /** Außenwelt passend zum Raum: Meer statt Straße, Regen */
   private setOutside(th: RoomTheme | null) {
     const sea = th?.outside === 'sea';
+    const village = th?.outside === 'village';
     const garden = !!th?.outdoor;
     if (this.seaside && (!sea || this.seaside.garden !== garden)) {
       // Bosporus nicht gebraucht → freigeben
@@ -775,16 +776,16 @@ export class World {
       this.scene.add(this.seaside.group);
     }
     // Weite Außenwelt: Sichtweite + Dunst, damit die Welt am Rand nicht abbricht
-    const far = sea ? 1600 : 200;
+    const far = sea || village ? 1600 : 200;
     if (this.camera.far !== far) {
       this.camera.far = far;
       this.camera.updateProjectionMatrix();
     }
-    if (sea) {
+    if (sea || village) {
       if (!this.scene.fog) this.scene.fog = new THREE.Fog('#cfe0ea', 140, 1000);
     } else this.scene.fog = null;
-    this.city?.setStreet(!sea);
-    for (const o of this.farStreet) o.visible = !sea;
+    this.city?.setStreet(!sea && !village);
+    for (const o of this.farStreet) o.visible = !sea && !village;
     // Außenwelt ohne Kahvehane-Gebäude (Bahçe)
     this.shellRoom.visible = !garden;
     this.shellGarden.visible = !garden;

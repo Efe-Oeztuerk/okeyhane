@@ -52,6 +52,13 @@ export const SHOP_META: Record<string, Meta> = {
     dDe: 'Betonwand, Holzlamellen, Fischgrätparkett, LED, Neonschrift, Riesenbildschirm.',
     swatch: 'linear-gradient(135deg,#151515,#8d8a86 50%,#ff3ab8)',
   },
+  room_toraman: {
+    tr: 'Toraman · Belediye altı',
+    de: 'Toraman · Belediye altı (Dorfplatz)',
+    dTr: 'Anadolu köyü: belediye binasının altındaki meydanda oyna – cami, kiremit çatılı evler, taş sokaklar.',
+    dDe: 'Anatolisches Dorf: Spiel auf dem Platz unterhalb des Rathauses – Moschee, Ziegeldächer, Steingassen.',
+    swatch: 'linear-gradient(135deg,#8d9363,#c9704f 55%,#d9d0bf)',
+  },
   room_bogaz: {
     tr: 'Boğaz Kahvehanesi',
     de: 'Boğaz-Kahvehane (Bosporus)',

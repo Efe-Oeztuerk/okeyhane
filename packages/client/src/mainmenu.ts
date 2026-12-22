@@ -119,6 +119,7 @@ const GAMES: GameCard[] = [
 export const WORLDS: { id: string; de: string; tr: string; free?: boolean }[] = [
   { id: 'classic', de: 'Klassisches Kahvehane', tr: 'Klasik Kahvehane', free: true },
   { id: 'room_bahce', de: 'Bahçe mit Mangal', tr: 'Mangallı Bahçe' },
+  { id: 'room_toraman', de: 'Toraman · Belediye altı', tr: 'Toraman · Belediye altı' },
   { id: 'room_bogaz', de: 'Boğaz', tr: 'Boğaz' },
   { id: 'room_deluxe', de: 'VIP-Salon', tr: 'VIP Okey Salonu' },
   { id: 'room_eski', de: 'Eski Kahvehane', tr: 'Eski Kahvehane' },

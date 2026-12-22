@@ -109,3 +109,8 @@ Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen
 ## Weltrand und Chill-Plätze (Boğaz / Bahçe)
 - Kamera-Sichtweite in Außenwelten 1600 m + Nebel (Farbe je Tageszeit), Himmelskuppel schreibt nicht mehr in den Tiefenpuffer → Welt endet nicht mehr abrupt; `seaside.ts`: Fernland-Fläche, Hügelring rundum, Meer bis zum Horizont.
 - `RoomTheme.spots`: Chill-Plätze (Bahçe: Sofa, 2 Sessel, 2 Pool-Liegen) als Lounge-Keys `r0…`; Server erlaubt `/^(tv[01]|c[0-3]|r\d{1,2})$/`. Man sitzt dort nur, ohne Okey-Tisch.
+
+## Welt „Toraman · Belediye altı“ (`room_toraman`)
+- Eigenes Dorfmodell (Büyük Toraman) als GLB: `public/models/toraman.glb` (Ultra, mit Foto-Texturen, 11 MB) und `toraman_lite.glb` (alle anderen Stufen, ohne Texturen, 2,6 MB; erzeugt mit @gltf-transform, Texturen durch Durchschnittsfarbe ersetzt).
+- `toraman.ts`: Platz (gepflastert, Böschung, Mauer, Laternen, 2 Bänke als Chill-Plätze) unterhalb des Rathauses; der Platzbereich wird beim Laden aus dem Modell freigeräumt (Häuser/Zäune/Bäume), Gelände-Höhe wird ausgeglichen. Außen: Fernland, Hügelring, Dunst (`outside: 'village'`).
+- Shop-Eintrag `room_toraman` (Mock-Katalog 600000 Coins, Level 7). **In Supabase `okey_shop` muss der Eintrag noch angelegt werden:** `insert into okey_shop (item, kind, price, min_level, sort) values ('room_toraman','room',600000,7,<sort>);`
