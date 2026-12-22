@@ -82,6 +82,13 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
   const lights: THREE.PointLight[] = [];
   let crowd: Crowd | null = null;
   let farLoaded = false;
+  // Begehbare Erweiterung ins Fernmodell (nur Ultra): Raster-Rand um den Ausschnitt
+  const EXT = 80;
+  let gyGrid: Float32Array | null = null;
+  let cutBox: THREE.Box3 | null = null;
+  let farRoot: THREE.Object3D | null = null;
+  let extended = false;
+  let tryExtend: () => void = () => {};
   if (!low) {
     for (const [x, z] of [[-7.3, -0.5], [-7.3, 16]]) {
       const pl = new THREE.PointLight('#ffcf8a', 0, 16, 1.6);
@@ -252,18 +259,26 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
 
       // Begehbarkeit: Gebäude, Mauern, Masten, Autos, Baumstämme
       const bb = new THREE.Box3().setFromObject(root);
-      gx0 = Math.floor(bb.min.x) - 1;
-      gz0 = Math.floor(bb.min.z) - 1;
-      gw = Math.ceil((bb.max.x - gx0 + 1) / CELL);
-      gh = Math.ceil((bb.max.z - gz0 + 1) / CELL);
+      cutBox = bb.clone();
+      gx0 = Math.floor(bb.min.x) - 1 - EXT;
+      gz0 = Math.floor(bb.min.z) - 1 - EXT;
+      gw = Math.ceil((bb.max.x - gx0 + 1 + EXT) / CELL);
+      gh = Math.ceil((bb.max.z - gz0 + 1 + EXT) / CELL);
       occ = new Uint8Array(gw * gh);
+      // Rand außerhalb des Ausschnitts bleibt gesperrt, bis (Ultra) das Fernmodell geladen ist
+      for (let iz = 0; iz < gh; iz++)
+        for (let ix = 0; ix < gw; ix++) {
+          const x = gx0 + (ix + 0.5) * CELL,
+            z = gz0 + (iz + 0.5) * CELL;
+          if (x < bb.min.x - 1 || x > bb.max.x + 1 || z < bb.min.z - 1 || z > bb.max.z + 1) occ[iz * gw + ix] = 1;
+        }
       const A = new THREE.Vector3(),
         B = new THREE.Vector3(),
         C = new THREE.Vector3(),
         N = new THREE.Vector3(),
         v = new THREE.Vector3();
       // Höhe des begehbaren Bodens je Rasterzelle (Gelände, Straßen, Pflaster, Hallenboden)
-      const gyArr = new Float32Array(gw * gh).fill(-1e9);
+      const gyArr = (gyGrid = new Float32Array(gw * gh).fill(-1e9));
       for (const gm of ground) {
         const geo = gm.geometry;
         const pos = geo.attributes.position;
@@ -457,6 +472,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
       }
 
       for (const t of trees) for (let dx = -0.4; dx <= 0.4; dx += 0.25) for (let dz = -0.4; dz <= 0.4; dz += 0.25) mark(t.x + dx, t.z + dz);
+      tryExtend();
     },
     undefined,
     () => {
@@ -485,6 +501,8 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
         village.add(far);
         farLoaded = true;
         outer.visible = false;
+        farRoot = far;
+        tryExtend();
       },
       undefined,
       () => {
@@ -492,6 +510,142 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
       },
     );
   }
+
+  tryExtend = () => {
+    if (extended || !gyGrid || !cutBox || !farRoot || !occ) return;
+    extended = true;
+    const gy = gyGrid,
+      far = farRoot,
+      o2 = occ;
+    village.updateMatrixWorld(true);
+    far.updateMatrixWorld(true);
+    const base = gy.slice();
+    const own = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name && !/^mesh_|^Scene$|^root$/.test(p.name)) return p.name;
+      return '';
+    };
+    const mName = (m: THREE.Mesh) => ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material).name;
+    const A = new THREE.Vector3(),
+      B = new THREE.Vector3(),
+      C = new THREE.Vector3(),
+      N = new THREE.Vector3();
+    const cellOf = (x: number, z: number) => {
+      const ix = Math.floor((x - gx0) / CELL),
+        iz = Math.floor((z - gz0) / CELL);
+      return ix >= 0 && iz >= 0 && ix < gw && iz < gh ? iz * gw + ix : -1;
+    };
+    const farCell = (x: number, z: number) => {
+      const k = cellOf(x, z);
+      return k >= 0 && base[k] < -1e8;
+    };
+    const gx1 = gx0 + gw * CELL,
+      gz1 = gz0 + gh * CELL;
+    // 1) Boden des Fernmodells (Gelände, Straßen, Pflaster) nur dort, wo der Ausschnitt keinen hat
+    const gms: THREE.Mesh[] = [];
+    far.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) return;
+      const n = own(o);
+      if (n === 'Terrain_Mesh' || n === 'Strassen' || (n === 'Orte' && mName(m) === 'Pflaster')) gms.push(m);
+    });
+    for (const gm of gms) {
+      const pos = gm.geometry.attributes.position,
+        index = gm.geometry.index;
+      if (!index) continue;
+      for (let i = 0; i < index.count; i += 3) {
+        A.fromBufferAttribute(pos, index.getX(i)).applyMatrix4(gm.matrixWorld);
+        B.fromBufferAttribute(pos, index.getX(i + 1)).applyMatrix4(gm.matrixWorld);
+        C.fromBufferAttribute(pos, index.getX(i + 2)).applyMatrix4(gm.matrixWorld);
+        const den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+        if (Math.abs(den) < 1e-6) continue;
+        const minx = Math.max(gx0, Math.min(A.x, B.x, C.x)),
+          maxx = Math.min(gx1 - 0.01, Math.max(A.x, B.x, C.x)),
+          minz = Math.max(gz0, Math.min(A.z, B.z, C.z)),
+          maxz = Math.min(gz1 - 0.01, Math.max(A.z, B.z, C.z));
+        for (let x = minx; x <= maxx + CELL * 0.5; x += CELL * 0.5)
+          for (let z = minz; z <= maxz + CELL * 0.5; z += CELL * 0.5) {
+            const l1 = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / den;
+            const l2 = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / den;
+            const l3 = 1 - l1 - l2;
+            if (l1 < -0.05 || l2 < -0.05 || l3 < -0.05) continue;
+            const k = cellOf(x, z);
+            if (k < 0 || base[k] > -1e8) continue;
+            const y = l1 * A.y + l2 * B.y + l3 * C.y;
+            if (y > gy[k]) gy[k] = y;
+          }
+      }
+    }
+    // Rand freigeben, wo es Fernboden gibt
+    for (let iz = 0; iz < gh; iz++)
+      for (let ix = 0; ix < gw; ix++) {
+        const k = iz * gw + ix;
+        if (base[k] < -1e8 && gy[k] > -1e8) o2[k] = 0;
+      }
+    groundMeshes.push(...gms);
+    gcache.clear();
+    // 2) Häuser, Moscheen, Mauern/Zäune des Fernmodells blockieren (Dächer füllen)
+    const mk = (x: number, z: number) => {
+      const k = cellOf(x, z);
+      if (k >= 0 && base[k] < -1e8) o2[k] = 1;
+    };
+    const mkLine = (ax: number, az: number, bx: number, bz: number) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL * 0.5)));
+      for (let i = 0; i <= n; i++) mk(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n);
+    };
+    far.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const inst = o as THREE.InstancedMesh;
+      if (inst.isInstancedMesh) {
+        const mm = new THREE.Matrix4(),
+          p = new THREE.Vector3();
+        for (let i = 0; i < inst.count; i++) {
+          inst.getMatrixAt(i, mm);
+          p.setFromMatrixPosition(mm).applyMatrix4(inst.matrixWorld);
+          if (/Laubbaum|Pappel|Tanne/.test(own(o))) for (let dx = -0.4; dx <= 0.4; dx += 0.25) for (let dz = -0.4; dz <= 0.4; dz += 0.25) mk(p.x + dx, p.z + dz);
+        }
+        return;
+      }
+      const nm = own(o);
+      if (nm !== 'Haeuser' && nm !== 'Moscheen' && nm !== 'Orte') return;
+      const fill = nm !== 'Orte';
+      const pos = m.geometry.attributes.position,
+        index = m.geometry.index;
+      if (!index) return;
+      for (let i = 0; i < index.count; i += 3) {
+        A.fromBufferAttribute(pos, index.getX(i)).applyMatrix4(m.matrixWorld);
+        B.fromBufferAttribute(pos, index.getX(i + 1)).applyMatrix4(m.matrixWorld);
+        C.fromBufferAttribute(pos, index.getX(i + 2)).applyMatrix4(m.matrixWorld);
+        const cx = (A.x + B.x + C.x) / 3,
+          cz = (A.z + B.z + C.z) / 3;
+        if (!farCell(cx, cz) && !farCell(A.x, A.z)) continue;
+        N.subVectors(B, A).cross(C.clone().sub(A));
+        const ny = Math.abs(N.y) / (N.length() || 1);
+        const k = cellOf(cx, cz);
+        const g0 = k >= 0 ? gy[k] : -1e9;
+        if (ny < 0.5) {
+          if (g0 > -1e8 && (Math.min(A.y, B.y, C.y) > g0 + 1.9 || Math.max(A.y, B.y, C.y) < g0 + 0.5)) continue;
+          mkLine(A.x, A.z, B.x, B.z);
+          mkLine(B.x, B.z, C.x, C.z);
+          mkLine(C.x, C.z, A.x, A.z);
+        } else if (fill) {
+          const minx = Math.min(A.x, B.x, C.x),
+            maxx = Math.max(A.x, B.x, C.x),
+            minz = Math.min(A.z, B.z, C.z),
+            maxz = Math.max(A.z, B.z, C.z);
+          const den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+          if (Math.abs(den) < 1e-6) continue;
+          for (let x = minx; x <= maxx + CELL; x += CELL * 0.7)
+            for (let z = minz; z <= maxz + CELL; z += CELL * 0.7) {
+              const l1 = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / den;
+              const l2 = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / den;
+              if (l1 >= -0.05 && l2 >= -0.05 && 1 - l1 - l2 >= -0.05) mk(x, z);
+            }
+        }
+      }
+    });
+  };
+  tryExtend();
 
   return {
     group,
