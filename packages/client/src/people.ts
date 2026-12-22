@@ -29,6 +29,13 @@ export interface CrowdOpts {
   lane?: number;
   /** feste Plätze (x, z, Blickrichtung) – für Angler, Plauderer; ersetzt die Laufbahn */
   spots?: [number, number, number][];
+  /** freies Umherlaufen (Dorf): Figuren wandern von Ziel zu Ziel, bleiben stehen und weichen Hindernissen aus */
+  roam?: {
+    /** Startgebiete (x, z, Radius) */
+    hubs: [number, number, number][];
+    ground(x: number, z: number): number | null;
+    blocked(x: number, z: number): boolean;
+  };
 }
 
 interface Walker {
@@ -39,6 +46,11 @@ interface Walker {
   ph: number;
   sc: number;
   yaw: number;
+  tx?: number;
+  tz?: number;
+  wait?: number;
+  hub?: number;
+  y?: number;
 }
 
 export class Crowd {
@@ -63,6 +75,22 @@ export class Crowd {
     const n = o.n;
     const lane = o.lane ?? 1.2;
     for (let i = 0; i < n; i++) {
+      if (o.roam) {
+        const R = o.roam;
+        let x = 0,
+          z = 0;
+        const hub = Math.floor(r() * R.hubs.length);
+        for (let k = 0; k < 40; k++) {
+          const hb = R.hubs[hub];
+          const ang = r() * 6.28,
+            rad = Math.sqrt(r()) * hb[2];
+          x = hb[0] + Math.cos(ang) * rad;
+          z = hb[1] + Math.sin(ang) * rad;
+          if (R.ground(x, z) !== null && !R.blocked(x, z)) break;
+        }
+        this.walkers.push({ x, z, dir: 1, speed: 0, ph: r() * 6.28, sc: i % 7 === 3 ? 0.68 : 0.93 + r() * 0.14, yaw: r() * 6.28, wait: r() * 4, hub, y: R.ground(x, z) ?? 0 });
+        continue;
+      }
       const spot = o.spots?.[i];
       if (spot) {
         this.walkers.push({ x: spot[0], z: spot[1], dir: 1, speed: 0, ph: r() * 6.28, sc: 0.95 + r() * 0.08, yaw: spot[2] });
@@ -127,13 +155,72 @@ export class Crowd {
     im.setMatrixAt(idx, this.m);
   }
 
+  private roam(w: Walker, dt: number) {
+    const R = this.o.roam!;
+    if (w.wait && w.wait > 0) {
+      w.wait -= dt;
+      w.speed = 0;
+      return;
+    }
+    if (w.tx === undefined || w.tz === undefined || Math.hypot(w.tx - w.x, w.tz - w.z) < 0.4) {
+      if (w.tx !== undefined && Math.random() < 0.7) {
+        w.tx = undefined;
+        w.wait = 2 + Math.random() * 7;
+        w.speed = 0;
+        return;
+      }
+      const hb = R.hubs[w.hub ?? 0];
+      for (let k = 0; k < 12; k++) {
+        const ang = Math.random() * 6.28,
+          rad = 4 + Math.random() * (hb[2] + 8);
+        const tx = hb[0] + Math.cos(ang) * rad,
+          tz = hb[1] + Math.sin(ang) * rad;
+        if (R.ground(tx, tz) === null || R.blocked(tx, tz)) continue;
+        // freie Linie? (alle 0,6 m prüfen)
+        const d = Math.hypot(tx - w.x, tz - w.z);
+        let ok = d > 2;
+        for (let s = 0.6; ok && s < d; s += 0.6) {
+          const px = w.x + ((tx - w.x) * s) / d,
+            pz = w.z + ((tz - w.z) * s) / d;
+          if (R.blocked(px, pz) || R.ground(px, pz) === null) ok = false;
+        }
+        if (ok) {
+          w.tx = tx;
+          w.tz = tz;
+          w.speed = 0.8 + Math.random() * 0.6;
+          break;
+        }
+      }
+      if (w.tx === undefined || w.tz === undefined) {
+        w.wait = 1.5;
+        return;
+      }
+    }
+    const dx = w.tx - w.x,
+      dz = w.tz - w.z,
+      d = Math.hypot(dx, dz) || 1;
+    const nx = w.x + (dx / d) * w.speed * dt,
+      nz = w.z + (dz / d) * w.speed * dt;
+    if (R.blocked(nx, nz)) {
+      w.tx = undefined;
+      w.wait = 0.5;
+      w.speed = 0;
+      return;
+    }
+    w.x = nx;
+    w.z = nz;
+    w.yaw = Math.atan2(dx, dz);
+    w.y = R.ground(nx, nz) ?? w.y ?? 0;
+  }
+
   update(dt: number) {
     this.t += dt;
     const { x0, x1 } = this.o;
     const t = this.t;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
-      if (w.speed > 0) {
+      if (this.o.roam) this.roam(w, dt);
+      else if (w.speed > 0) {
         w.x += w.dir * w.speed * dt;
         if (w.x > x1) w.dir = -1;
         else if (w.x < x0) w.dir = 1;
@@ -145,7 +232,7 @@ export class Crowd {
       const bob = moving ? Math.abs(Math.cos(k)) * 0.03 : Math.sin(t * 1.3 + w.ph) * 0.004;
       this.e.set(0, w.yaw, 0);
       this.q.setFromEuler(this.e);
-      this.v.set(w.x, bob, w.z);
+      this.v.set(w.x, bob + (w.y ?? 0), w.z);
       this.s.set(w.sc, w.sc, w.sc);
       this.base.compose(this.v, this.q, this.s);
       this.put(this.torso, i, 0, 0, 0, 0);

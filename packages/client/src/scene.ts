@@ -101,6 +101,9 @@ export class World {
   private orders: THREE.Object3D[][] = [[], [], [], []];
   spot = 0;
   private spotMeshes: THREE.Object3D[][] = [];
+  /** Tisch samt Stühlen je Spielplatz (wird bei Welten mit eigenem Tischplan verschoben) */
+  private spotGroups = SPOTS.map(() => new THREE.Group());
+  private spotHome = SPOTS.map((s) => ({ x: s.x, z: s.z }));
   private gameGroup = new THREE.Group();
   private clickables: THREE.Object3D[] = [];
   private smoke: { s: THREE.Sprite; v: THREE.Vector3; life: number; max: number; amount: number }[] = [];
@@ -186,6 +189,24 @@ export class World {
   private walkPos = new THREE.Vector3(0, 1.6, ROOM.d / 2 - 1.2);
   /** Bodenhöhe unter dem Spieler (Dorf-Welt mit Hängen), geglättet */
   private gy = 0;
+  /** Rennen / Ducken (Handy-Knöpfe schalten um), Sprung */
+  sprintOn = false;
+  crouchOn = false;
+  private duckT = 0;
+  private jumpY = 0;
+  private jumpV = 0;
+  jump() {
+    if (this.seated !== null || this.jumpY > 0.001 || this.crouchOn) return;
+    this.jumpV = 4.4;
+  }
+  toggleSprint() {
+    this.sprintOn = !this.sprintOn;
+    if (this.sprintOn) this.crouchOn = false;
+  }
+  toggleCrouch() {
+    this.crouchOn = !this.crouchOn;
+    if (this.crouchOn) this.sprintOn = false;
+  }
   private groundAt(x: number, z: number): number {
     return this.theme?.walk?.ground(x, z) ?? 0;
   }
@@ -242,6 +263,7 @@ export class World {
     grab(this.shellRoom, () => this.buildRoom());
     grab(this.shellGarden, () => this.buildGarden());
     mergeStatic(this.flowers, { bySignature: true });
+    for (const g of this.spotGroups) this.scene.add(g);
     SPOTS.forEach((_, i) => this.buildTable(i));
     this.buildNpcs();
     this.scene.add(this.tableRoot);
@@ -1215,7 +1237,7 @@ export class World {
     top.userData.table = true;
     top.userData.spot = spot;
     meshes.push(top);
-    this.scene.add(top);
+    this.spotGroups[spot].add(top);
     const felt = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.08), new THREE.MeshStandardMaterial({ map: D.feltTexture(), roughness: 1 }));
     this.felts[spot] = felt;
     felt.rotation.x = -Math.PI / 2;
@@ -1224,7 +1246,7 @@ export class World {
     felt.userData.table = true;
     felt.userData.spot = spot;
     meshes.push(felt);
-    this.scene.add(felt);
+    this.spotGroups[spot].add(felt);
     for (const [x, z] of [
       [-0.5, -0.5],
       [0.5, -0.5],
@@ -1234,7 +1256,7 @@ export class World {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, TABLE_Y, 0.06), wood);
       leg.position.set(sp.x + x, TABLE_Y / 2, sp.z + z);
       leg.castShadow = true;
-      this.scene.add(leg);
+      this.spotGroups[spot].add(leg);
     }
     for (let s = 0; s < 4; s++) {
       const dir = seatPos(s);
@@ -1245,7 +1267,7 @@ export class World {
         o.userData.seat = s;
         o.userData.spot = spot;
       });
-      this.scene.add(chair);
+      this.spotGroups[spot].add(chair);
       this.chairs.push(chair);
     }
     this.spotMeshes[spot] = meshes;
@@ -1275,7 +1297,7 @@ export class World {
       m.userData.spot = spot;
       m.receiveShadow = true;
       meshes.push(m);
-      this.scene.add(m);
+      this.spotGroups[spot].add(m);
     }
     for (const [x, z] of [
       [-W / 2 + 0.06, -D2 / 2 + 0.06],
@@ -1286,7 +1308,7 @@ export class World {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.02, TABLE_Y - 0.04, 10), wood);
       leg.position.set(sp.x + x, (TABLE_Y - 0.04) / 2, sp.z + z);
       leg.castShadow = true;
-      this.scene.add(leg);
+      this.spotGroups[spot].add(leg);
     }
     for (const s of [0, 2]) {
       const dir = seatPos(s);
@@ -1297,14 +1319,14 @@ export class World {
         o.userData.seat = s;
         o.userData.spot = spot;
       });
-      this.scene.add(chair);
+      this.spotGroups[spot].add(chair);
       this.chairs.push(chair);
     }
     this.spotMeshes[spot] = meshes;
     // ein Tavla-Brett liegt immer hier (auch wenn gerade nicht gespielt wird)
     const deco = new THREE.Group();
     deco.position.set(sp.x, TABLE_Y, sp.z);
-    this.scene.add(deco);
+    this.spotGroups[spot].add(deco);
     this.tavlaDeco = deco;
     void this.loadTavlaBoard().then((b) => {
       if (this.tavlaDeco === deco && !this.tavlaOn) deco.add(b);
@@ -1627,6 +1649,16 @@ export class World {
       tv.w = nw;
       tv.h = (nw * 9) / 16;
     }
+    // Tischplan der Welt (z. B. Terrasse des Rathauses)
+    SPOTS.forEach((sp, i) => {
+      const hm = this.spotHome[i];
+      const to = th?.tables?.[i] ?? hm;
+      this.spotGroups[i].position.set(to.x - hm.x, 0, to.z - hm.z);
+      sp.x = to.x;
+      sp.z = to.z;
+    });
+    this.tableRoot.position.set(SPOTS[this.spot].x, 0, SPOTS[this.spot].z);
+    this.tableRoot.updateMatrixWorld(true);
     this.tvs.forEach((tv, i) => {
       const home = this.tvHome[i];
       const lay = th?.tvs?.[i];
@@ -2173,6 +2205,10 @@ export class World {
         if (e.code === 'Escape') return;
       }
       this.keys.add(e.code);
+      if (e.code === 'Space' && this.seated === null && !e.repeat) {
+        e.preventDefault();
+        this.jump();
+      }
       if (e.code === settings.keys.look && this.seated !== null) {
         e.preventDefault();
         (document.activeElement as HTMLElement)?.blur?.();
@@ -3552,7 +3588,18 @@ export class World {
       this.camera.lookAt(this.camLook);
       if (this.selfAvatar) this.selfAvatar.root.visible = false;
     } else {
-      const speed = 2.2 * dt;
+      const run = this.sprintOn || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const duck = this.crouchOn || this.keys.has('ControlLeft') || this.keys.has('KeyV');
+      this.duckT += ((duck ? 1 : 0) - this.duckT) * Math.min(1, dt * 10);
+      if (this.jumpY > 0 || this.jumpV !== 0) {
+        this.jumpV -= 13 * dt;
+        this.jumpY += this.jumpV * dt;
+        if (this.jumpY <= 0) {
+          this.jumpY = 0;
+          this.jumpV = 0;
+        }
+      }
+      const speed = (duck ? 1.2 : run ? 5.2 : 3.0) * dt;
       const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       const K = settings.keys;
@@ -3573,19 +3620,20 @@ export class World {
       const moved = Math.hypot(this.walkPos.x - prev.x, this.walkPos.z - prev.z) / Math.max(dt, 1e-4);
       this.gy += (this.groundAt(this.walkPos.x, this.walkPos.z) - this.gy) * Math.min(1, dt * 10);
       const gy = this.gy;
-      this.walkPos.y = 1.6 + gy + Math.sin(t * 8) * (moved > 0.2 ? 0.015 : 0);
+      this.walkPos.y = 1.6 - 0.55 * this.duckT + gy + this.jumpY + Math.sin(t * (run ? 11 : 8)) * (moved > 0.2 && this.jumpY === 0 ? (run ? 0.025 : 0.015) : 0);
       const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       // eigene Figur (nur in der 3rd-Person-Ansicht sichtbar)
       const me = this.selfAvatar;
       if (me) {
         me.root.visible = !!this.third;
-        me.root.position.set(this.walkPos.x, 0.72 + gy, this.walkPos.z);
+        me.root.position.set(this.walkPos.x, 0.72 + gy + this.jumpY, this.walkPos.z);
+        me.root.scale.y = 1 - 0.3 * this.duckT;
         facing(me.root, -fwd.x, -fwd.z);
         me.setWalking(moved);
         me.update(dt);
       }
       if (this.third) {
-        const head = new THREE.Vector3(this.walkPos.x, 1.55 + gy, this.walkPos.z);
+        const head = new THREE.Vector3(this.walkPos.x, 1.55 - 0.5 * this.duckT + gy + this.jumpY, this.walkPos.z);
         const focus = head.clone();
         if (this.third === 'emote') {
           // Salto: tiefer und weiter weg; die Kamera bleibt stehen und schaut der Figur nach

@@ -33,6 +33,8 @@ export interface RoomTheme {
   /** freies Laufen im Gelände (Dorf): Boden-Höhe (null = außerhalb) und Gebäude/Zäune */
   /** eigene Plätze der Fernseher (Reihenfolge wie in der Szene) */
   tvs?: { pos: THREE.Vector3; rotY: number }[];
+  /** eigene Plätze der Spieltische (Reihenfolge wie `SPOTS`) */
+  tables?: { x: number; z: number }[];
   walk?: { ground(x: number, z: number): number | null; blocked(x: number, z: number): boolean };
   /** zusätzliche Hindernisse beim Laufen */
   obstacles?: { x: number; z: number; r: number }[];
@@ -906,6 +908,7 @@ export function buildRoomTheme(
         obstacles: b.obstacles,
         spots: b.spots,
         tvs: b.tvs,
+        tables: b.tables,
         walk: b.walk,
         lampColor: '#ffd9a0',
         lampMul: 0.4,

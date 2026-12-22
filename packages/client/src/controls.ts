@@ -501,6 +501,9 @@ function setupTouch(world: World, api: ControlApi) {
     zoom: hold('🔍', 'Zoom', () => world.setZoom(true), () => world.setZoom(false)),
     third: hold('🎥', '3rd Person', () => world.setThird('back'), () => world.setThird(null)),
     front: hold('🪞', 'Von vorne', () => world.setThird('front'), () => world.setThird(null)),
+    run: tap('🏃', 'Rennen', () => world.toggleSprint(), 'walk-only'),
+    jump: tap('⤒', 'Springen', () => world.jump(), 'walk-only'),
+    duck: tap('⤓', 'Ducken', () => world.toggleCrouch(), 'walk-only'),
     cayci: tap('☕', 'Ahmet (Çaycı)', () => api.openCayci()),
     nargile: tap('💨', 'Nargile', () => api.emote('nargile'), 'seated-only'),
     emotes: tap('😊', 'Emotes', () => (wheelIsOpen() ? closeWheel() : api.openEmotes()), 'seated-only'),
@@ -522,7 +525,9 @@ function setupTouch(world: World, api: ControlApi) {
     lookBtn.classList.toggle('on', !world.focus && world.freeLook);
     allBtns.mic.classList.toggle('on', api.micOn());
     allBtns.mic.classList.toggle('muted', !api.micOn());
-    for (const [k, b] of Object.entries(allBtns)) b.classList.toggle('off', !settings.touchBtns.includes(k));
+    allBtns.run.classList.toggle('on', world.sprintOn);
+    allBtns.duck.classList.toggle('on', world.crouchOn);
+    for (const [k, b] of Object.entries(allBtns)) b.classList.toggle('off', !['run', 'jump', 'duck'].includes(k) && !settings.touchBtns.includes(k));
     root.classList.toggle('started', !!api.started());
     sitBtn.classList.toggle('hidden', !on || !world.chairAhead());
   };
