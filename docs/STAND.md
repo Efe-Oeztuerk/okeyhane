@@ -112,6 +112,6 @@ Alle anderen Stufen behalten den schlanken Look davor (gemalter Himmel und Rasen
 
 ## Welt „Toraman · Belediye altı“ (`room_toraman`)
 - Eigenes Dorfmodell (Büyük Toraman): `public/models/toraman.glb` (Mobil-Fassung des Entwicklers, 4,9 MB, Farb-Texturen, ab Stufe „hoch“) und `toraman_lite.glb` (darunter, ohne Texturen, mit @gltf-transform erzeugt). Normal-Maps werden beim Laden entfernt (auf einem iPhone waren Wände mit Normal-Map schwarz).
-- `toraman.ts`: Spielplatz (gepflastert, Laternen, 2 Bänke als Chill-Plätze) südlich des Rathauses; Platz liegt auf Höhe 0, ein 6 m breiter Übergang gleicht den Hang aus. Häuser/Zäune/Bäume im Platzbereich werden beim Laden entfernt.
+- `toraman.ts`: Spielplatz (gepflastert, Laternen, 2 Bänke als Chill-Plätze) südlich des Rathauses; Platz (zwischen Rathaus im Norden, Moschee im Osten und Markt) liegt auf Höhe 0, das Modell ist um 90° gedreht; ein 6 m breiter Übergang gleicht den Hang aus. Häuser/Zäune/Bäume im Platzbereich werden beim Laden entfernt.
 - Man kann das ganze Dorf ablaufen: `RoomTheme.walk` (Bodenhöhe per Raycast mit Cache, Begehbarkeitsraster 0,5 m aus Häusern, Mauern, Masten, Autos, Baumstämmen). `scene.ts`: `collide` nutzt `walk`, Kamera/Figuren folgen der Höhe (`gy`). Außen: Fernland, Hügelring, Dunst.
 - Shop: `room_toraman` (600000 Coins, Level 7) – auch in Supabase `okey_shop` eingetragen.

@@ -10,8 +10,10 @@ import { pbr, boxUV } from './pbr.ts';
 type TvSpot = { pos: THREE.Vector3; rotY: number; w: number; h: number };
 type Spot = { x: number; z: number; fx: number; fz: number; y: number };
 
-/** Raum-Koordinaten = Modell-Koordinaten + OFF (Platz südlich des Rathauses) */
-const OFF = { x: 61.5, z: 1 };
+/** Mittelpunkt des Spielplatzes im Dorfmodell: Platz zwischen Rathaus (Belediye, im Westen), Moschee (Norden) und Markt */
+const CEN = { x: -33, z: -44 };
+/** das Modell wird um 90° gedreht, damit das Rathaus hinter den Tischen (Norden) steht */
+const YAW = -Math.PI / 2;
 /** Platz in Raum-Koordinaten */
 const PAD = { x0: -14, x1: 14, z0: -8, z1: 10.667 };
 /** Breite des Übergangs vom Platz ins Gelände */
@@ -245,6 +247,7 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
         for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
           const sm = m as THREE.MeshStandardMaterial;
           if (sm.normalMap) sm.normalMap = null;
+          sm.side = THREE.DoubleSide;
           if (sm.metalness > 0.5) sm.metalness = 0.3;
           sm.needsUpdate = true;
         }
@@ -264,7 +267,7 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
         cnt = 0;
       for (let x = PAD.x0; x <= PAD.x1; x += 3)
         for (let z = PAD.z0; z <= PAD.z1; z += 3) {
-          rc.set(new THREE.Vector3(x - OFF.x, 300, z - OFF.z), new THREE.Vector3(0, -1, 0));
+          rc.set(new THREE.Vector3(CEN.x + z - (PAD.z0 + PAD.z1) / 2, 300, CEN.z - x), new THREE.Vector3(0, -1, 0));
           const h = rc.intersectObjects(ground, false)[0];
           if (h) {
             sum += h.point.y;
@@ -273,7 +276,8 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
         }
       const H = cnt ? sum / cnt : 5;
       village.add(root);
-      village.position.set(OFF.x, -H, OFF.z);
+      village.rotation.y = YAW;
+      village.position.set(CEN.z, -H, (PAD.z0 + PAD.z1) / 2 - CEN.x);
       village.updateMatrixWorld(true);
       outer.position.y = -H + 1.5;
       for (const g of ground) groundMeshes.push(g as THREE.Mesh);
