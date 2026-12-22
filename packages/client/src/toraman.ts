@@ -11,11 +11,11 @@ type TvSpot = { pos: THREE.Vector3; rotY: number; w: number; h: number };
 type Spot = { x: number; z: number; fx: number; fz: number; y: number };
 
 /** Mittelpunkt des Spielplatzes im Dorfmodell: Platz zwischen Rathaus (Belediye, im Westen), Moschee (Norden) und Markt */
-const CEN = { x: -33, z: -44 };
+const CEN = { x: -82.5, z: -49.3 };
 /** das Modell wird um 90° gedreht, damit das Rathaus hinter den Tischen (Norden) steht */
-const YAW = -Math.PI / 2;
+const YAW = 1.976;
 /** Platz in Raum-Koordinaten */
-const PAD = { x0: -14, x1: 14, z0: -8, z1: 10.667 };
+const PAD = { x0: -14, x1: 14, z0: -6.667, z1: 10.667 };
 /** Breite des Übergangs vom Platz ins Gelände */
 const RING = 6;
 /** Raster der Begehbarkeit (Meter) */
@@ -263,11 +263,19 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
         const n = ownerName(o);
         if ((n === 'Terrain_Mesh' || n === 'Strassen') && (o as THREE.Mesh).isMesh) ground.push(o);
       });
+      // Verschiebung so, dass CEN (Modell) in der Platzmitte (Raum) liegt
+      const pxz = {
+        x: -(CEN.x * Math.cos(YAW) + CEN.z * Math.sin(YAW)),
+        z: (PAD.z0 + PAD.z1) / 2 - (-CEN.x * Math.sin(YAW) + CEN.z * Math.cos(YAW)),
+      };
       let sum = 0,
         cnt = 0;
       for (let x = PAD.x0; x <= PAD.x1; x += 3)
         for (let z = PAD.z0; z <= PAD.z1; z += 3) {
-          rc.set(new THREE.Vector3(CEN.x + z - (PAD.z0 + PAD.z1) / 2, 300, CEN.z - x), new THREE.Vector3(0, -1, 0));
+          // Raum-Punkt → Modell-Punkt (Umkehrung von Drehung + Verschiebung)
+          const qx = x - pxz.x,
+            qz = z - pxz.z;
+          rc.set(new THREE.Vector3(qx * Math.cos(YAW) - qz * Math.sin(YAW), 300, qx * Math.sin(YAW) + qz * Math.cos(YAW)), new THREE.Vector3(0, -1, 0));
           const h = rc.intersectObjects(ground, false)[0];
           if (h) {
             sum += h.point.y;
@@ -277,7 +285,7 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
       const H = cnt ? sum / cnt : 5;
       village.add(root);
       village.rotation.y = YAW;
-      village.position.set(CEN.z, -H, (PAD.z0 + PAD.z1) / 2 - CEN.x);
+      village.position.set(pxz.x, -H, pxz.z);
       village.updateMatrixWorld(true);
       outer.position.y = -H + 1.5;
       for (const g of ground) groundMeshes.push(g as THREE.Mesh);
@@ -330,15 +338,15 @@ export function buildToraman(tvs: TvSpot[], low: boolean): ToramanWorld {
       }
 
       // Platzbereich freiräumen: Häuser/Zäune/Bäume sowie Gelände unter dem Übergang
-      const clearBox = (pad: number) => {
+      const clearBox = (pad: number, north = pad) => {
         const x0 = PAD.x0 - pad,
           x1 = PAD.x1 + pad,
-          z0 = PAD.z0 - pad,
+          z0 = PAD.z0 - north,
           z1 = PAD.z1 + pad;
         return (x: number, z: number) => x > x0 && x < x1 && z > z0 && z < z1;
       };
-      const inBuild = clearBox(4);
-      const inGround = clearBox(RING - 2);
+      const inBuild = clearBox(4, 0.2);
+      const inGround = clearBox(RING - 2, 0.2);
       const v = new THREE.Vector3();
       const strip = (mesh: THREE.Mesh, inside: (x: number, z: number) => boolean) => {
         const geo = mesh.geometry;
