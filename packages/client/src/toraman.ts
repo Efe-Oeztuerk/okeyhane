@@ -143,7 +143,12 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
     rayO.set(x, 300, z);
     rcast.set(rayO, rayDown);
     const h = rcast.intersectObjects(groundMeshes, false)[0];
-    const y = h ? h.point.y : null;
+    let y: number | null = h ? h.point.y : null;
+    if (y === null && gyGrid) {
+      const ix = Math.floor((x - gx0) / CELL),
+        iz = Math.floor((z - gz0) / CELL);
+      if (ix >= 0 && iz >= 0 && ix < gw && iz < gh && gyGrid[iz * gw + ix] > -1e8) y = gyGrid[iz * gw + ix];
+    }
     gcache.set(key, y);
     return y;
   };
@@ -574,6 +579,19 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
             if (y > gy[k]) gy[k] = y;
           }
       }
+    }
+    // kleine Lücken (Nahtstreifen zwischen Ausschnitt und Fernmodell) schließen
+    for (let pass = 0; pass < 4; pass++) {
+      const nx = gy.slice();
+      for (let iz = 1; iz < gh - 1; iz++)
+        for (let ix = 1; ix < gw - 1; ix++) {
+          const k = iz * gw + ix;
+          if (gy[k] > -1e8) continue;
+          let m = -1e9;
+          for (const d of [-1, 1, -gw, gw, -gw - 1, -gw + 1, gw - 1, gw + 1]) if (gy[k + d] > m) m = gy[k + d];
+          if (m > -1e8) nx[k] = m;
+        }
+      gy.set(nx);
     }
     // Rand freigeben, wo es Fernboden gibt
     for (let iz = 0; iz < gh; iz++)
