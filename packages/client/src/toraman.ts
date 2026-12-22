@@ -467,7 +467,7 @@ export function buildToraman(_tvs: TvSpot[], low: boolean): ToramanWorld {
   // ---------- ganzes Büyük Toraman als Fernkulisse (Ultra): vereinfachtes Gesamtmodell ohne den begehbaren Ausschnitt
   if (GFX.ultra) {
     new GLTFLoader().load(
-      '/models/toraman_far.glb',
+      '/models/toraman_far_v2.glb',
       (gltf) => {
         const far = gltf.scene;
         far.position.set(-189.5, -1516.40283203125, -45);
